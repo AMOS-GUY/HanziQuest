@@ -78,6 +78,11 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(page).toHaveURL(/\/onboarding$/, { timeout: 20_000 });
     await page.waitForLoadState("networkidle");
     await audit(page, "/onboarding", scheme, findings);
+    // Firefox crashes the page if onboarding continues in the document axe just analysed
+    // (reproduced in CI, M20 diagnostics #65: crash with axe on /onboarding with or without
+    // reduced motion; no crash without that audit, or after a reload). The audit above is
+    // unchanged; the reload only gives the rest of the flow a fresh document.
+    await page.reload();
     await completeOnboarding(page);
 
     await visit(page, "/learn");
