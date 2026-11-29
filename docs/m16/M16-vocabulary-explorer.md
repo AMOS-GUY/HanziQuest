@@ -37,6 +37,12 @@ writes.
 
 ### Pre-existing exposure (not changed, owner decision)
 
+> **Superseded for practice (2026-11-28, D-085).** The owner chose Option B, and M18 (#57)
+> implemented it. Free practice of a locked lesson's character is now **preview practice**: it is
+> graded, with feedback, but earns no XP, mastery, schedule, streak, achievement or completion.
+> The table and probe below describe the state on 2026-11-27 and are kept as the record. Previews
+> of locked lessons' words and characters stay open, as before.
+
 Found on 2026-11-27 by reading the code. The practice finding was confirmed with a temporary
 probe against the integration database (not committed). None of it was changed.
 
