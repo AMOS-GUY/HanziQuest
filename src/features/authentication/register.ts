@@ -37,7 +37,8 @@ export async function registerUser(
 
   const passwordHash = await hashPassword(password);
   try {
-    const user = await prisma.$transaction(async (tx) => {
+      const user = await (async (tx) => {
+
       const learnerRole = await tx.role.findUnique({ where: { key: "LEARNER" } });
       if (!learnerRole) throw new Error("LEARNER role missing — run the database seed");
       // Consumed in the same transaction: a failed sign-up doesn't use up the invite.
@@ -69,7 +70,7 @@ export async function registerUser(
         userAgent: context.userAgent,
       });
       return created;
-    });
+    })(prisma);
     return { ok: true, userId: user.id, email: user.email };
   } catch (error) {
     if (error instanceof InviteRejected) return { ok: false, error: "invite_invalid" };

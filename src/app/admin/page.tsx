@@ -1,8 +1,7 @@
-import Link from "next/link";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { prisma } from "@/lib/database/prisma";
 import { requirePagePermission } from "@/lib/auth/session";
-
+import Link from "next/link";
 export const metadata = { title: { absolute: "Overview · HanziQuest Admin" } };
 
 const DAY = 86_400_000;
