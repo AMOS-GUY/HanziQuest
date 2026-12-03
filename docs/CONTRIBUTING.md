@@ -1,7 +1,7 @@
 # Contributing to HanziQuest
 
 A short guide for everyone who works on the code: people and AI agents. Agents also follow
-`CLAUDE.md`.
+`CLAUDE.md`. New collaborators start with `DEVELOPER_ONBOARDING.md`.
 
 ## 1. Run the real app locally (no shortcuts needed)
 
