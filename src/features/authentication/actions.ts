@@ -7,7 +7,8 @@ import { registerUser } from "@/features/authentication/register";
 import { registrationMode } from "@/features/invites/invites";
 import { registerLimiter } from "@/lib/security/rate-limit";
 import { getRequestInfo } from "@/lib/security/request-info";
-import { loginSchema, registrationConfirmationErrors } from "@/lib/validation/auth";
+import { loginSchema } from "@/lib/validation/auth";
+import { SYNTHETIC_EMAIL_DOMAIN } from "@/features/invites/invites";
 import { safeRedirectPath } from "@/lib/utilities/safe-redirect";
 
 export interface ActionState {
@@ -43,11 +44,7 @@ export async function registerAction(input: unknown): Promise<ActionState> {
     return { error: "Too many accounts created from this network. Please try again later." };
   }
 
-  // The minimum age (O-4) and the beta terms must be confirmed; enforced here, not only in the
-  // browser.
-  const confirmationErrors = registrationConfirmationErrors(input);
-  if (confirmationErrors) return { fieldErrors: confirmationErrors };
-
+  // The minimum age (O-4) and the beta terms are enforced by registerUser itself (D-088).
   const result = await registerUser(prisma, input, {
     ip,
     userAgent,
@@ -60,6 +57,22 @@ export async function registerAction(input: unknown): Promise<ActionState> {
           inviteCode: [
             "This invite code is not valid, has expired or has been used up. Check it or ask for a new one.",
           ],
+        },
+      };
+    }
+    if (result.error === "pilot_full") {
+      return {
+        fieldErrors: {
+          inviteCode: [
+            "The private pilot is full, so this invite can't be used. Please contact the person who invited you.",
+          ],
+        },
+      };
+    }
+    if (result.error === "synthetic_email_required") {
+      return {
+        fieldErrors: {
+          email: [`This test invite only works with an ${SYNTHETIC_EMAIL_DOMAIN} address.`],
         },
       };
     }

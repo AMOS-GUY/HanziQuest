@@ -1,5 +1,6 @@
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import type { RoleKey } from "@/generated/prisma/enums";
+import { isPilotTesterAccount } from "@/features/invites/pilot-capacity";
 import { recordAudit } from "@/lib/audit";
 import { ROLE_DEFINITIONS } from "@/lib/permissions/permissions";
 import { discardResetLinks } from "@/features/account/password-reset";
@@ -98,7 +99,8 @@ export async function setLessonStatus(
  * Grants or revokes a role. Guards:
  *  - LEARNER cannot be removed (every account keeps it);
  *  - only SUPER_ADMINs may grant or revoke SUPER_ADMIN;
- *  - an admin cannot revoke their own SUPER_ADMIN, and the last SUPER_ADMIN cannot be removed.
+ *  - an admin cannot revoke their own SUPER_ADMIN, and the last SUPER_ADMIN cannot be removed;
+ *  - an account registered with a pilot tester invite stays LEARNER only (D-086, D-088).
  */
 export async function setUserRole(
   prisma: PrismaClient,
@@ -133,6 +135,11 @@ export async function setUserRole(
         : tx.role.findUnique({ where: { key: roleKey } }),
     ]);
     if (!user || !role) throw new DomainError("not_found", "User or role not found");
+    if (grant && roleKey !== "LEARNER" && (await isPilotTesterAccount(tx, userId)))
+      throw new DomainError(
+        "forbidden",
+        "Pilot tester accounts are Learner only (D-086). Staff need their own account.",
+      );
 
     const existing = await tx.userRole.findUnique({
       where: { userId_roleId: { userId, roleId: role.id } },

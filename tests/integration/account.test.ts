@@ -13,7 +13,13 @@ import { ensureRoles, testPrisma, uniqueEmail } from "./helpers";
 const prisma = testPrisma();
 
 async function newUser(password = "password-1234") {
-  const r = await registerUser(prisma, { displayName: "A", email: uniqueEmail("acct"), password });
+  const r = await registerUser(prisma, {
+    acceptTerms: true,
+    confirmAge: true,
+    displayName: "A",
+    email: uniqueEmail("acct"),
+    password,
+  });
   if (!r.ok) throw new Error("setup");
   return r.userId;
 }
@@ -173,6 +179,7 @@ describe("beta terms and feedback", () => {
     const { LEGAL_VERSION } = await import("@/features/legal/version");
     const { acceptTerms } = await import("@/features/account/account");
     const r = await registerUser(prisma, {
+      confirmAge: true,
       displayName: "T",
       email: uniqueEmail("terms"),
       password: "password-1234",

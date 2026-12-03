@@ -30,17 +30,17 @@ export const registerSchema = z.object({
   displayName: displayNameSchema,
   email: emailSchema,
   password: passwordSchema,
-  /** Recorded with the terms version when true. Required by the sign-up form and action. */
+  /** Must be true: registerUser refuses without it (D-088). */
   acceptTerms: z.boolean().optional(),
-  /** Recorded with the minimum age when true. Required by the sign-up form and action (O-4). */
+  /** Must be true: registerUser refuses without it (O-4, D-088). */
   confirmAge: z.boolean().optional(),
   /** Required when registration is invite-only (REGISTRATION_MODE=invite). */
   inviteCode: z.string().trim().max(40).optional(),
 });
 
 /**
- * What the public sign-up form and action require: the minimum age is confirmed and the beta
- * terms are accepted.
+ * What every registration requires (D-088, enforced in registerUser): the minimum age is
+ * confirmed and the beta terms are accepted.
  */
 export const registerFormSchema = registerSchema.extend({
   confirmAge: z.literal(true, AGE_CONFIRMATION_MESSAGE),

@@ -10,7 +10,10 @@
  * - from the URL: host kind (Neon pooled or direct), the Neon endpoint id (ep-…, matched to a
  *   branch in the Neon console), region, database name and sslmode;
  * - from the server: database, version, whether TLS is in use, read-only transaction;
- * - the schema state: tables, applied migrations, DeploymentMarker and account count.
+ * - the schema state: tables, applied migrations, DeploymentMarker and account count;
+ * - retention (D-087, D-088), counts only: audit records and feedback older than 90 days,
+ *   expired rate-limit records, and the pilot tester slots. After the daily retention job has
+ *   run, the first three should be 0 (or close to it on a service that has been asleep).
  */
 import "dotenv/config";
 import pg from "pg";
@@ -98,6 +101,21 @@ async function main() {
       const u = await one<{ n: number }>('SELECT count(*)::int AS n FROM "User"');
       console.log(`  accounts:             ${u!.n}`);
     } else console.log("  accounts:             none (table not created yet)");
+    console.log("Retention (D-087; counts only, read-only):");
+    const count = async (table: string, sql: string) =>
+      (await has(table)) ? String((await one<{ n: number }>(sql))!.n) : "(table not created yet)";
+    console.log(
+      `  audit > 90 days:      ${await count("AuditLog", `SELECT count(*)::int AS n FROM "AuditLog" WHERE "createdAt" < now() - interval '90 days'`)}`,
+    );
+    console.log(
+      `  feedback > 90 days:   ${await count("Feedback", `SELECT count(*)::int AS n FROM "Feedback" WHERE "createdAt" < now() - interval '90 days'`)}`,
+    );
+    console.log(
+      `  expired rate limits:  ${await count("RateLimitBucket", `SELECT count(*)::int AS n FROM "RateLimitBucket" WHERE "resetAt" <= now()`)}`,
+    );
+    console.log(
+      `  pilot testers (D-088): ${await count("PilotTesterRegistration", `SELECT count(*)::int AS n FROM "PilotTesterRegistration"`)} of 2 registered, ${await count("PilotTesterRegistration", `SELECT count(*)::int AS n FROM "BetaInvite" WHERE purpose = 'PILOT_TESTER' AND "revokedAt" IS NULL AND uses = 0 AND ("expiresAt" IS NULL OR "expiresAt" > now())`)} invited`,
+    );
     await client.query("ROLLBACK");
   } finally {
     await client.end();

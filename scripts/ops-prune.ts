@@ -4,10 +4,13 @@
  *   npm run ops:prune -- --approved --apply     # apply it now (the hosted app also does, daily)
  *   npm run ops:prune -- --audit-days 90 --feedback-days 90 --sync-days 30 --apply
  * Other periods need a new owner decision (APPROVED_RETENTION in features/operations/retention.ts).
+ * `--approved` refuses a production database: the D-087 schedule is for the staging pilot, and
+ * production retention needs its own owner decision (D-088).
  */
 import "dotenv/config";
 import { createPrismaClient } from "../src/lib/database/client";
 import { APPROVED_RETENTION, pruneOperationalData } from "../src/features/operations/retention";
+import { readMarker } from "../src/features/operations/environment";
 
 function numberArg(name: string) {
   const i = process.argv.indexOf(name);
@@ -22,6 +25,10 @@ async function main() {
   const prisma = createPrismaClient();
   try {
     const approved = process.argv.includes("--approved");
+    if (approved && (await readMarker(prisma)) === "production")
+      throw new Error(
+        "Refusing --approved on a production database: production retention needs its own owner decision (D-088).",
+      );
     const result = await pruneOperationalData(prisma, {
       auditDays: approved ? APPROVED_RETENTION.auditDays : numberArg("--audit-days"),
       feedbackDays: approved ? APPROVED_RETENTION.feedbackDays : numberArg("--feedback-days"),

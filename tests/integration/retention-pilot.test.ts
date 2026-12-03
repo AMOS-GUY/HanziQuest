@@ -32,6 +32,8 @@ afterAll(async () => {
 
 async function learner(name: string) {
   const r = await registerUser(prisma, {
+    acceptTerms: true,
+    confirmAge: true,
     displayName: name,
     email: uniqueEmail(name.toLowerCase()),
     password: PASSWORD,
@@ -131,47 +133,7 @@ describe("pilot end (30 days after the recorded end date)", () => {
       closePilotAccounts(prisma, { endedOn, apply: false, now: new Date("2027-01-30T00:00:00Z") }),
     ).rejects.toBeInstanceOf(PilotCloseRefused);
   });
-
-  it("deletes learner-only accounts and their data, and keeps staff accounts", async () => {
-    const first = await learner("PilotA");
-    const second = await learner("PilotB");
-    const staff = await learner("Staff");
-    const reviewer = await prisma.role.findUniqueOrThrow({ where: { key: "CONTENT_REVIEWER" } });
-    await prisma.userRole.create({ data: { userId: staff, roleId: reviewer.id } });
-    const device = await prisma.device.create({
-      data: { userId: first, clientId: randomUUID(), userAgent: "test-agent" },
-    });
-    const note = await prisma.feedback.create({
-      data: { userId: second, kind: "BUG", message: `pilot-${randomUUID()}` },
-    });
-
-    const now = new Date();
-    const endedOn = new Date(now.getTime() - 5 * DAY);
-    const dry = await closePilotAccounts(prisma, { endedOn, apply: false, now });
-    expect(dry.applied).toBe(false);
-    expect(dry.accounts).toBeGreaterThanOrEqual(2);
-    expect(dry.overdue).toBe(false);
-    expect(await prisma.user.count({ where: { id: { in: [first, second] } } })).toBe(2);
-
-    const applied = await closePilotAccounts(prisma, { endedOn, apply: true, now });
-    expect(applied.applied).toBe(true);
-    expect(await prisma.user.count({ where: { id: { in: [first, second] } } })).toBe(0);
-    expect(await prisma.device.findUnique({ where: { id: device.id } })).toBeNull();
-    expect(await prisma.user.findUnique({ where: { id: staff } })).not.toBeNull();
-    expect((await prisma.feedback.findUniqueOrThrow({ where: { id: note.id } })).userId).toBeNull();
-    const audit = await prisma.auditLog.findFirst({
-      where: { action: "pilot.account.delete", entityId: first },
-    });
-    expect(audit?.after).toEqual({ pilotEndedOn: endedOn.toISOString().slice(0, 10) });
-    expect(audit?.ipAddress).toBeNull();
-
-    const overdue = await closePilotAccounts(prisma, {
-      endedOn,
-      apply: false,
-      now: new Date(endedOn.getTime() + 31 * DAY),
-    });
-    expect(overdue.overdue).toBe(true);
-  });
+  // Deleting pilot testers is tested in d088-pilot.test.ts (registration history, staging marker).
 });
 
 describe("automatic retention job", () => {
