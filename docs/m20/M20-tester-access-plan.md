@@ -10,18 +10,19 @@ real person's lesson attempts, handwriting ink and feedback are real personal da
 
 Before any invite, the owner decides (O-15):
 
-- whether real testers may use staging (an amendment to D-056);
-- at least a minimal version of O-3 (privacy notice and terms), O-4 (minimum age) and O-5 (retention).
+- whether real testers may use staging at all (allowing them would need a decision amending
+  D-056; this plan doesn't assume it);
+- if so, at least a minimal version of O-3 (privacy notice and terms), O-4 (minimum age) and O-5 (retention).
 
 ## How staging is provisioned
 
 The source is `M20-staging-package.md` and `render.staging.yaml`. It's unchanged here.
 
-| Part | Setup |
-| --- | --- |
-| App | Render Free web service `hanziquest-staging`, Frankfurt, Docker. Auto-deploy off; deploys only through `deploy-staging.yml`. Default URL `https://hanziquest-staging.onrender.com`. |
-| Database | Separate Neon Free project `hanziquest-staging`: pooled URL for the app, direct URL for migrations. `DeploymentMarker` = `staging`, else readiness is 503. |
-| Guards | `APP_ENV=staging` refuses open registration at start-up and shows a "Staging" banner. Reset links are off (D-047). |
+| Part     | Setup                                                                                                                                                                               |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| App      | Render Free web service `hanziquest-staging`, Frankfurt, Docker. Auto-deploy off; deploys only through `deploy-staging.yml`. Default URL `https://hanziquest-staging.onrender.com`. |
+| Database | Separate Neon Free project `hanziquest-staging`: pooled URL for the app, direct URL for migrations. `DeploymentMarker` = `staging`, else readiness is 503.                          |
+| Guards   | `APP_ENV=staging` refuses open registration at start-up and shows a "Staging" banner. Reset links are off (D-047).                                                                  |
 
 ## Creating the tester's account
 
@@ -75,7 +76,8 @@ The source is `M20-staging-package.md` and `render.staging.yaml`. It's unchanged
 ## Order and authorization points
 
 1. **Owner:** protect `staging` and create a protected `production` (package steps 1–2).
-2. **Owner:** decide O-15. Approve minimal O-3, O-4 and O-5.
+2. **Owner:** decide O-15. If real testers are allowed, also settle at least minimal O-3, O-4
+   and O-5. If not, stop here: staging stays synthetic.
 3. **Owner:** provision Neon, the `age` key and Render. Add the staging environment secrets (steps 3–6).
 4. **⛔ Gate 8:** the owner explicitly authorizes the first staging deploy. Nothing below happens
    without it.
@@ -84,5 +86,5 @@ The source is `M20-staging-package.md` and `render.staging.yaml`. It's unchanged
    - Seed the staging admin (`SEED_TARGET=staging`, matching marker).
    - Run `npm run test:staging`.
    - Run `backup.yml`.
-6. **Owner:** create the tester's invite and send it as above.
+6. **Owner, only if O-15 allows real testers:** create the tester's invite and send it as above.
 7. **Tester:** registers. Confirm the account has only `LEARNER` and signs in.
