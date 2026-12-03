@@ -188,10 +188,13 @@ describe("beta terms and feedback", () => {
     if (!r.ok) throw new Error("setup");
     const p = await prisma.profile.findUniqueOrThrow({ where: { userId: r.userId } });
     expect(p.termsVersion).toBe(LEGAL_VERSION);
+    // An account that accepted older terms (registration now always records the current
+    // version, D-088), as after a LEGAL_VERSION bump: accepting again records the new one.
     const legacy = await newUser();
-    expect(
-      (await prisma.profile.findUniqueOrThrow({ where: { userId: legacy } })).termsVersion,
-    ).toBeNull();
+    await prisma.profile.update({
+      where: { userId: legacy },
+      data: { termsVersion: "2026-01-older-terms" },
+    });
     await acceptTerms(prisma, legacy);
     expect(
       (await prisma.profile.findUniqueOrThrow({ where: { userId: legacy } })).termsVersion,

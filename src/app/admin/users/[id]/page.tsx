@@ -143,14 +143,15 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
           )}
         </Card>
       ) : null}
-      {viewer.permissions.has("feedback:delete") && user._count.feedback > 0 ? (
+      {/* Stays mounted at 0 items so the confirmation survives the refresh. */}
+      {viewer.permissions.has("feedback:delete") ? (
         <Card>
           <CardTitle className="mb-1">Delete this account&apos;s feedback</CardTitle>
           <p className="text-muted-foreground mb-4 text-sm">
             Deletes all {user._count.feedback} feedback item
             {user._count.feedback === 1 ? "" : "s"} this account sent, before the 90-day retention
             ends. It can&apos;t be undone. The audit log records the reason, never the messages
-            (docs/m20/M20-pilot-privacy-and-retention.md).
+            (docs/m20/M20-pilot-enforcement.md).
           </p>
           <AdminForm
             action={deleteAccountFeedbackAction.bind(null, user.id)}

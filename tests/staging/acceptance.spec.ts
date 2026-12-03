@@ -169,10 +169,12 @@ test("security: wrong passwords are refused, then rate limited", async ({ browse
   let limited = false;
   for (let i = 0; i < 12 && !limited; i += 1) {
     await logIn(p, nobody, `not-the-password-${i}`);
-    limited = await p
-      .getByText("Too many sign-in attempts")
-      .isVisible({ timeout: 5_000 })
-      .catch(() => false);
+    // Wait for the server's answer: isVisible() doesn't wait (its timeout is ignored), so
+    // checking straight after the click raced the response and never saw the limit.
+    await expect(
+      p.getByText(/Too many sign-in attempts|Invalid email or password|incorrect/i),
+    ).toBeVisible();
+    limited = await p.getByText("Too many sign-in attempts").isVisible();
   }
   expect(limited, "the login limiter (10 per 15 min) should trigger").toBe(true);
   await ctx.close();

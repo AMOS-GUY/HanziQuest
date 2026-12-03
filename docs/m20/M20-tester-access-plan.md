@@ -29,15 +29,19 @@ O-3, O-4 and O-5 were decided on 2026-12-03 (D-087) and implemented for review. 
 - **The `LEGAL_VERSION` bump,** after review.
 - **Staging itself:** O-1 (provisioning and protections) and O-2 (Gate 8).
 
+D-088 enforces the pilot's own rules in code: at most two tester registrations over the whole
+pilot, single-use 1-7 day pilot invites, Learner-only testers, synthetic accounts on
+`@example.test` only. See `M20-pilot-enforcement.md`.
+
 ## How staging is provisioned
 
 The source is `M20-staging-package.md` and `render.staging.yaml`. It's unchanged here.
 
-| Part     | Setup                                                                                                                                                                               |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| App      | Render Free web service `hanziquest-staging`, Frankfurt, Docker. Auto-deploy off; deploys only through `deploy-staging.yml`. Default URL `https://hanziquest-staging.onrender.com`. |
-| Database | Separate Neon Free project `hanziquest-staging`: pooled URL for the app, direct URL for migrations. `DeploymentMarker` = `staging`, else readiness is 503.                          |
-| Guards   | `APP_ENV=staging` refuses open registration at start-up and shows a "Staging" banner. Reset links are off (D-047).                                                                  |
+| Part     | Setup                                                                                                                                                                                |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| App      | Render Free web service `hanziquest-staging`, Frankfurt, Docker. Auto-deploy off; deploys only through `deploy-staging.yml`. Default URL `https://hanziquest-staging.onrender.com`.  |
+| Database | Separate Neon Free project `hanziquest-staging`: pooled URL for the app, direct URL for migrations. `DeploymentMarker` = `staging`, else readiness is 503.                           |
+| Guards   | `APP_ENV=staging` refuses open registration and `SENTRY_DSN` at start-up and shows a "Staging" banner. Reset links are off (D-047). Only synthetic and pilot tester invites (D-088). |
 
 ## Creating the tester's account
 
@@ -45,14 +49,22 @@ The source is `M20-staging-package.md` and `render.staging.yaml`. It's unchanged
   staging refuses a database that isn't marked `staging`. The account is recreated instead.
 - **Use the normal flow. No special process is needed:**
   1. The owner signs in as the seeded staging Super Admin → **Admin → Invites**.
-  2. Create a **single-use** invite that expires in **1–7 days**. Only its hash is stored. The code is
-     shown once, and creation is audit-logged (`features/invites/invites.ts`).
-  3. The tester opens the staging URL and registers with the code. They choose their own password
-     (at least 10 characters) and onboard.
-  4. New accounts are `LEARNER` by default. Grant nothing.
+  2. Choose the purpose **Pilot tester**, uses **1**, valid for **1 to 7** days. The server refuses
+     anything else, and refuses a third tester (registered testers plus open pilot invites can
+     never exceed two). Only the code's hash is stored. The code is shown once, and creation is
+     audit-logged (`features/invites/invites.ts`, D-088).
+  3. The tester opens the staging URL and registers with the code. They confirm they are at least
+     16 and accept the beta terms, choose their own password (at least 10 characters) and
+     onboard. The registration takes one of the two lifetime pilot slots.
+  4. New accounts are `LEARNER` by default. Grant nothing: the server refuses any staff role for
+     a pilot tester (D-088).
 - **The email is only a login identifier.** The app sends no email, and a pseudonymous address
   minimises personal data.
-- **Check:** in Admin → Users the account has only `LEARNER`, and the tester can sign in.
+- **Check:** in Admin → Users the account has only `LEARNER` and shows "Pilot tester", and the
+  tester can sign in. Admin → Invites shows the pilot slots used.
+- **Mistakes:** revoke an unused pilot invite (Admin → Invites) to release its slot. A used slot
+  is never released, even if the account is deleted: replacing a tester needs the owner's
+  separate approval (D-088).
 
 ## Delivering credentials
 
@@ -60,8 +72,9 @@ The source is `M20-staging-package.md` and `render.staging.yaml`. It's unchanged
   knows it.
 - **Send the URL and the code by different channels.** The code is single-use and expires, and it can
   be revoked in Admin → Invites.
-- **A forgotten password** means a new invite and account, unless the owner approves staff-issued
-  reset links (O-6).
+- **A forgotten password** can't be fixed with a new invite and account any more: a new account
+  needs a new pilot slot, and the two lifetime slots can't be refilled without the owner's
+  approval (D-088). Staff-issued reset links (O-6) are still off. This is an open owner decision.
 
 ## Access from separate computers
 

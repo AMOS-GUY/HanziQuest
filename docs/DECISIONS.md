@@ -4,6 +4,55 @@ Newest first. Each entry: decision, why, consequences.
 
 ## 2026-12-03 — M20 staging pilot
 
+**D-088 · The D-086 pilot is enforced in code (owner decisions D1, D2, D3).** Decided by the
+owner on 2026-12-04, after the D-087 gap review. Implemented in the PR that adds this entry.
+Technical controls only: the legal review items of D-087 stay open, and `LEGAL_VERSION` is
+unchanged.
+
+- **Invite purposes** (`BetaInvite.purpose`, expand-only migration):
+  - **`SYNTHETIC`:** may be multi-use; registration needs an `@example.test` email (D-056). Never
+    uses a pilot slot. The staging acceptance suite uses one.
+  - **`PILOT_TESTER`:** single-use, expires in 1-7 days, Learner only, and takes one lifetime
+    pilot slot when redeemed.
+  - **`GENERAL`:** the existing D-041 behaviour and the default for existing invites. Refused on
+    staging, at creation and at registration. Production refuses `PILOT_TESTER`.
+- **Lifetime limit of two testers (D1)** (`features/invites/pilot-capacity.ts`):
+  - **Counted** in `PilotTesterRegistration`, a ledger written in the registration transaction
+    with no link to the User. Deleting an account never frees its slot; replacing a tester needs
+    separate owner approval.
+  - **Reserved:** unused, unrevoked, unexpired pilot invites. Expired or revoked unused invites
+    release their reservation.
+  - **Creation** needs registered + reserved < 2; **redemption** re-checks registered < 2 inside
+    the registration transaction. Both take one PostgreSQL advisory lock, so concurrent requests
+    are serialised. A failed registration rolls back and uses nothing. Synthetic accounts never
+    count.
+- **Pilot testers stay `LEARNER` only.** `setUserRole` (the server boundary) and the seed refuse
+  any staff role for an account registered with a pilot invite. Pilot close finds testers by that
+  registration history, not by their current roles.
+- **Registration.** `registerUser` itself requires the age (16+) and terms confirmations, for
+  every caller. On staging an invite is always required, whatever `REGISTRATION_MODE` says.
+- **Feedback deletion (D2).** New permission `feedback:delete`, held by `SUPER_ADMIN` only.
+  - **There is no `ADMIN` role** in this codebase, so no other role holds it. SUPPORT, MODERATOR
+    and CURRICULUM_EDITOR keep triage (`feedback:manage`) only. If "ADMIN" meant another role,
+    that needs an owner decision.
+  - One item, or every item an account sent, with a fixed reason (`DATA_SUBJECT_REQUEST`,
+    `CONTAINS_PERSONAL_DATA`). Checked in the action and the service.
+  - Each deleted item gets a `feedback.delete` audit entry with its kind, status, date, the
+    reason and the scope. Never the message, page, browser or staff note.
+- **Retention (D3).** The automatic D-087 job runs on staging only. It never runs on production,
+  even when called directly; `ops:prune --approved` refuses a production database. Production
+  retention needs a separate owner decision.
+- **Staging operations.**
+  - `npm run staging:ops:pilot-close` reads the direct URL from `.env.staging.local`, like the
+    other staging scripts. It is a dry run unless `--apply` is given, and refuses any database
+    not marked `staging` (production, unmarked or unknown).
+  - `staging:db:inspect` stays read-only and also counts audit records and feedback older than
+    90 days, expired rate-limit records, and the pilot slots.
+- **No external error reporting on staging.** Staging refuses to start with `SENTRY_DSN` set
+  (the value is never printed), and the reporter never sends from staging.
+- **Unchanged:** D-056 to D-087, the minimum age, retention periods, legal wording, operator,
+  contact and research exclusion. Gate 8 still applies. Nothing was deployed.
+
 **D-087 · Pilot privacy notice, minimum age 16, and the approved retention schedule (owner
 decisions O-3, O-4, O-5).** Decided by the owner on 2026-12-03 for the D-086 pilot. Implemented
 in the PR that adds this entry; `LEGAL_VERSION` is bumped only after the owner reviews the
