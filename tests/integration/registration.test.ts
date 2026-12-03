@@ -40,6 +40,33 @@ describe("registerUser", () => {
     expect(audit?.ipAddress).toBe("203.0.113.5");
   });
 
+  it("records the minimum-age confirmation and its time when given (O-4)", async () => {
+    const before = Date.now();
+    const confirmed = await registerUser(prisma, {
+      displayName: "Age",
+      email: uniqueEmail("age-yes"),
+      password: "correct-horse-battery",
+      confirmAge: true,
+      acceptTerms: true,
+    });
+    expect(confirmed.ok).toBe(true);
+    if (!confirmed.ok) return;
+    const profile = await prisma.profile.findUniqueOrThrow({ where: { userId: confirmed.userId } });
+    expect(profile.ageConfirmedMinimum).toBe(16);
+    expect(profile.ageConfirmedAt!.getTime()).toBeGreaterThanOrEqual(before - 1000);
+
+    // The service records only what was confirmed; the sign-up action refuses the rest.
+    const unconfirmed = await registerUser(prisma, {
+      displayName: "No age",
+      email: uniqueEmail("age-no"),
+      password: "correct-horse-battery",
+    });
+    if (!unconfirmed.ok) throw new Error("expected registration to succeed");
+    const other = await prisma.profile.findUniqueOrThrow({ where: { userId: unconfirmed.userId } });
+    expect(other.ageConfirmedAt).toBeNull();
+    expect(other.ageConfirmedMinimum).toBeNull();
+  });
+
   it("rejects a duplicate email regardless of case", async () => {
     const email = uniqueEmail("dup");
     expect(

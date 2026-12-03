@@ -20,12 +20,14 @@ needs separate explicit authorization.
 
 ### Prerequisites still open (testers stay blocked)
 
-| Condition                      | Today                                                                                             | Needed                                                                                                                        |
-| ------------------------------ | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| Privacy notice and terms (O-3) | Draft pages, `LEGAL_VERSION = "2026-11-beta-draft-1"`. Registration requires accepting the terms. | Owner-approved minimum text, then bump `LEGAL_VERSION`                                                                        |
-| Minimum age (O-4)              | The privacy page has a placeholder. Registration has no age question.                             | The owner sets the age. Show it in the notice and terms, and possibly add an age confirmation at registration.                |
-| Retention and deletion (O-5)   | `ops:prune` exists, but no periods are chosen or scheduled.                                       | The owner chooses periods. Document them in `DEPLOYMENT.md`, schedule or run pruning, and set the account-deletion procedure. |
-| Staging (O-1, O-2)             | Not protected or provisioned                                                                      | Package steps 1–6, then Gate 8                                                                                                |
+O-3, O-4 and O-5 were decided on 2026-12-03 (D-087) and implemented for review. See
+`M20-pilot-privacy-and-retention.md`. Still open:
+
+- **Jurisdiction:** safeguards for 16–17-year-olds, rights and complaints, governing law.
+- **Neon region:** fill it in once the database exists.
+- **Processor terms** (data processing agreements) with the providers.
+- **The `LEGAL_VERSION` bump,** after review.
+- **Staging itself:** O-1 (provisioning and protections) and O-2 (Gate 8).
 
 ## How staging is provisioned
 

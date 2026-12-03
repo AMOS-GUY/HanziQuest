@@ -23,9 +23,15 @@ test("learner can register, see the learning path, log out and log back in", asy
 
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Create account" }).click();
-  // The beta terms and privacy notice must be accepted.
+  // The minimum age must be confirmed (O-4) and the beta terms accepted.
+  await expect(page.getByText("You must be at least 16 to join HanziQuest")).toBeVisible();
   await expect(page.getByText("Please accept the beta terms and privacy notice")).toBeVisible();
   await page.getByRole("checkbox", { name: /beta terms/ }).check();
+  await page.getByRole("button", { name: "Create account" }).click();
+  // Accepting the terms alone isn't enough: without the age confirmation, no account is made.
+  await expect(page.getByText("You must be at least 16 to join HanziQuest")).toBeVisible();
+  await expect(page).toHaveURL(/\/register$/);
+  await page.getByRole("checkbox", { name: /at least 16/ }).check();
   await page.getByRole("button", { name: "Create account" }).click();
 
   // New accounts go through onboarding before reaching the app.

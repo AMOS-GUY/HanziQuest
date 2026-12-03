@@ -7,7 +7,7 @@ import { registerUser } from "@/features/authentication/register";
 import { registrationMode } from "@/features/invites/invites";
 import { registerLimiter } from "@/lib/security/rate-limit";
 import { getRequestInfo } from "@/lib/security/request-info";
-import { loginSchema, registerFormSchema } from "@/lib/validation/auth";
+import { loginSchema, registrationConfirmationErrors } from "@/lib/validation/auth";
 import { safeRedirectPath } from "@/lib/utilities/safe-redirect";
 
 export interface ActionState {
@@ -43,10 +43,10 @@ export async function registerAction(input: unknown): Promise<ActionState> {
     return { error: "Too many accounts created from this network. Please try again later." };
   }
 
-  // The beta terms must be accepted; enforced here, not only in the browser.
-  const terms = registerFormSchema.pick({ acceptTerms: true }).safeParse(input);
-  if (!terms.success)
-    return { fieldErrors: { acceptTerms: ["Please accept the beta terms and privacy notice"] } };
+  // The minimum age (O-4) and the beta terms must be confirmed; enforced here, not only in the
+  // browser.
+  const confirmationErrors = registrationConfirmationErrors(input);
+  if (confirmationErrors) return { fieldErrors: confirmationErrors };
 
   const result = await registerUser(prisma, input, {
     ip,
