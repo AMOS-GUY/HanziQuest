@@ -101,20 +101,22 @@ async function main() {
       const u = await one<{ n: number }>('SELECT count(*)::int AS n FROM "User"');
       console.log(`  accounts:             ${u!.n}`);
     } else console.log("  accounts:             none (table not created yet)");
+    // Timestamp columns hold UTC without a time zone: compare with UTC "now", never bare now(),
+    // which follows the session's time zone.
     console.log("Retention (D-087; counts only, read-only):");
     const count = async (table: string, sql: string) =>
       (await has(table)) ? String((await one<{ n: number }>(sql))!.n) : "(table not created yet)";
     console.log(
-      `  audit > 90 days:      ${await count("AuditLog", `SELECT count(*)::int AS n FROM "AuditLog" WHERE "createdAt" < now() - interval '90 days'`)}`,
+      `  audit > 90 days:      ${await count("AuditLog", `SELECT count(*)::int AS n FROM "AuditLog" WHERE "createdAt" < (now() AT TIME ZONE 'UTC') - interval '90 days'`)}`,
     );
     console.log(
-      `  feedback > 90 days:   ${await count("Feedback", `SELECT count(*)::int AS n FROM "Feedback" WHERE "createdAt" < now() - interval '90 days'`)}`,
+      `  feedback > 90 days:   ${await count("Feedback", `SELECT count(*)::int AS n FROM "Feedback" WHERE "createdAt" < (now() AT TIME ZONE 'UTC') - interval '90 days'`)}`,
     );
     console.log(
-      `  expired rate limits:  ${await count("RateLimitBucket", `SELECT count(*)::int AS n FROM "RateLimitBucket" WHERE "resetAt" <= now()`)}`,
+      `  expired rate limits:  ${await count("RateLimitBucket", `SELECT count(*)::int AS n FROM "RateLimitBucket" WHERE "resetAt" <= (now() AT TIME ZONE 'UTC')`)}`,
     );
     console.log(
-      `  pilot testers (D-088): ${await count("PilotTesterRegistration", `SELECT count(*)::int AS n FROM "PilotTesterRegistration"`)} of 2 registered, ${await count("PilotTesterRegistration", `SELECT count(*)::int AS n FROM "BetaInvite" WHERE purpose = 'PILOT_TESTER' AND "revokedAt" IS NULL AND uses = 0 AND ("expiresAt" IS NULL OR "expiresAt" > now())`)} invited`,
+      `  pilot testers (D-088): ${await count("PilotTesterRegistration", `SELECT count(*)::int AS n FROM "PilotTesterRegistration"`)} of 2 registered, ${await count("PilotTesterRegistration", `SELECT count(*)::int AS n FROM "BetaInvite" WHERE purpose = 'PILOT_TESTER' AND "revokedAt" IS NULL AND uses = 0 AND ("expiresAt" IS NULL OR "expiresAt" > (now() AT TIME ZONE 'UTC'))`)} invited`,
     );
     await client.query("ROLLBACK");
   } finally {
