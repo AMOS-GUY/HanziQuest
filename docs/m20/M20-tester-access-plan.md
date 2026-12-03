@@ -3,16 +3,29 @@
 **Status: plan only.** Nothing was deployed, provisioned, configured or written to any database.
 This doesn't name the tester: personal details stay out of the repository.
 
-## The blocker: staging is synthetic-only today
+## Owner decision O-15 (D-086): approved with conditions, 2026-12-03
 
-D-056 allows only synthetic `@example.test` accounts and the seeded staging admin on staging. A
-real person's lesson attempts, handwriting ink and feedback are real personal data.
+D-056 keeps staging synthetic. D-086 makes one narrow exception: a pilot of **at most two**
+explicitly authorized external testers. Its conditions:
 
-Before any invite, the owner decides (O-15):
+- **Access:** single-use invites that expire in 1–7 days. `LEARNER` only.
+- **Before registration:** a minimum privacy notice and testing terms.
+- **Age:** an explicit minimum age.
+- **Retention:** a documented and implemented retention and deletion policy.
+- **Data:** only what testing needs. No payments, and no unnecessary sensitive data.
+- **Review:** the pilot is reviewed before any expansion.
 
-- whether real testers may use staging at all (allowing them would need a decision amending
-  D-056; this plan doesn't assume it);
-- if so, at least a minimal version of O-3 (privacy notice and terms), O-4 (minimum age) and O-5 (retention).
+**Not covered:** public registration, a general beta, production, and deployment. Gate 8 still
+needs separate explicit authorization.
+
+### Prerequisites still open (testers stay blocked)
+
+| Condition                      | Today                                                                                             | Needed                                                                                                                        |
+| ------------------------------ | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Privacy notice and terms (O-3) | Draft pages, `LEGAL_VERSION = "2026-11-beta-draft-1"`. Registration requires accepting the terms. | Owner-approved minimum text, then bump `LEGAL_VERSION`                                                                        |
+| Minimum age (O-4)              | The privacy page has a placeholder. Registration has no age question.                             | The owner sets the age. Show it in the notice and terms, and possibly add an age confirmation at registration.                |
+| Retention and deletion (O-5)   | `ops:prune` exists, but no periods are chosen or scheduled.                                       | The owner chooses periods. Document them in `DEPLOYMENT.md`, schedule or run pruning, and set the account-deletion procedure. |
+| Staging (O-1, O-2)             | Not protected or provisioned                                                                      | Package steps 1–6, then Gate 8                                                                                                |
 
 ## How staging is provisioned
 
@@ -76,8 +89,8 @@ The source is `M20-staging-package.md` and `render.staging.yaml`. It's unchanged
 ## Order and authorization points
 
 1. **Owner:** protect `staging` and create a protected `production` (package steps 1–2).
-2. **Owner:** decide O-15. If real testers are allowed, also settle at least minimal O-3, O-4
-   and O-5. If not, stop here: staging stays synthetic.
+2. **Owner:** O-15 is approved with conditions (D-086). Settle the open prerequisites above:
+   O-3, O-4 and O-5.
 3. **Owner:** provision Neon, the `age` key and Render. Add the staging environment secrets (steps 3–6).
 4. **⛔ Gate 8:** the owner explicitly authorizes the first staging deploy. Nothing below happens
    without it.
@@ -86,5 +99,5 @@ The source is `M20-staging-package.md` and `render.staging.yaml`. It's unchanged
    - Seed the staging admin (`SEED_TARGET=staging`, matching marker).
    - Run `npm run test:staging`.
    - Run `backup.yml`.
-6. **Owner, only if O-15 allows real testers:** create the tester's invite and send it as above.
+6. **Owner, once every D-086 prerequisite is met:** create the tester's invite and send it as above.
 7. **Tester:** registers. Confirm the account has only `LEARNER` and signs in.

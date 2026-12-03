@@ -2,6 +2,37 @@
 
 Newest first. Each entry: decision, why, consequences.
 
+## 2026-12-03 — M20 staging pilot
+
+**D-086 · A two-tester staging pilot is allowed, with conditions (owner decision O-15).**
+Approved with conditions by the owner on 2026-12-03. It's a narrow exception to D-056, which
+otherwise stands: staging stays synthetic apart from this pilot. The plan is
+`docs/m20/M20-tester-access-plan.md`.
+
+- **Who:** at most two explicitly authorized external testers.
+- **Access:** invite-only, with single-use codes that expire in 1–7 days.
+- **Role:** `LEARNER` only. No admin or staff role.
+- **Before registration:** a minimum privacy notice and testing terms are presented.
+- **Age:** a minimum age is set explicitly.
+- **Retention:** a retention and deletion policy is documented and implemented.
+- **Data:** only what testing needs. No real payments, and no unnecessary sensitive personal data.
+- **Review:** the pilot is reviewed before any expansion beyond two testers.
+
+**Scope.** This doesn't authorize public registration, a general beta, production access, or
+unrestricted collection of real-user data.
+
+**Consequences.**
+
+- **Testers stay blocked** until the prerequisites are met: privacy notice and terms (O-3), minimum
+  age (O-4), retention (O-5), and the staging protections and provisioning.
+- **Not authorized by this decision:** no deployment. Gate 8 still needs separate explicit
+  authorization.
+- **What exists today:**
+  - draft privacy and terms pages (`LEGAL_VERSION = "2026-11-beta-draft-1"`);
+  - registration requires accepting the terms;
+  - the privacy page still has a placeholder for the minimum age;
+  - `ops:prune` exists, but no retention periods are chosen or scheduled.
+
 ## 2026-11-28 — M18 progression integrity
 
 **D-085 · Progression comes only from reached content, at a validated time, in a fitting session.**
