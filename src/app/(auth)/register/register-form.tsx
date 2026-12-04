@@ -48,7 +48,8 @@ export function RegisterForm({
 
   const { errors } = form.formState;
   return (
-    <form onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
+    // method="post": a submit before hydration must never put the password in the URL.
+    <form method="post" onSubmit={onSubmit} noValidate className="flex flex-col gap-4">
       {serverError ? <Alert variant="error">{serverError}</Alert> : null}
       {inviteRequired ? (
         <FormField

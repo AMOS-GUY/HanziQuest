@@ -1,0 +1,126 @@
+# Local tester installation (docs/LOCAL_TESTING.md), checked on fresh Windows, macOS and Linux
+# machines. It follows the guide's commands, then plays a new tester: register, onboard, finish
+# lesson 1 by writing, log out and in, restart the database and the app, and check that the
+# progress survived. Local only: no secrets, no hosted database, no deploy.
+name: Local install check
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - "prisma.config.ts"
+      - "prisma/**"
+      - "scripts/local-postgres.ts"
+      - ".env.example"
+      - "docs/LOCAL_TESTING.md"
+      - "tests/local-install/**"
+      - "playwright.local-install.config.ts"
+      - ".github/workflows/local-install.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: local-install-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      # The guide's order: install first, before any .env exists.
+      - name: npm install (no .env yet)
+        run: |
+          test ! -e .env
+          npm install
+
+      - name: Create .env with a fresh local secret
+        run: |
+          cp .env.example .env
+          secret=$(node -e "console.log(require('crypto').randomBytes(32).toString('base64'))")
+          node -e "const fs=require('fs');fs.writeFileSync('.env',fs.readFileSync('.env','utf8').replace('AUTH_SECRET=\"\"','AUTH_SECRET=\"'+process.argv[1]+'\"'))" "$secret"
+          grep -q '^AUTH_SECRET="..*"' .env
+
+      - name: Start the local database
+        run: |
+          npm run db:local > db.log 2>&1 &
+          for i in $(seq 1 120); do grep -q "running on port" db.log && break; sleep 1; done
+          cat db.log
+          grep -q "running on port" db.log
+
+      - name: Migrate and seed
+        run: |
+          npm run db:deploy
+          npm run db:seed
+
+      - name: Start the app (npm run dev)
+        run: |
+          npm run dev > dev.log 2>&1 &
+          for i in $(seq 1 180); do curl -fs -o /dev/null http://localhost:3000/api/health/live && break; sleep 1; done
+          curl -fsS http://localhost:3000/api/health
+
+      - name: Install the test browser
+        run: npx playwright install chromium
+
+      - name: Phase 1 (new learner, first lesson, log out and in)
+        run: LOCAL_CHECK_PHASE=1 npm run test:local-install
+
+      - name: Stop the app and the database (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          foreach ($port in 3000, 5433) {
+            Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue |
+              ForEach-Object { taskkill /PID $_.OwningProcess /T /F 2>$null | Out-Null }
+          }
+          Get-CimInstance Win32_Process -Filter "Name='postgres.exe'" | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+          Start-Sleep 3
+          # taskkill fails for a process its /T already ended; only the end state matters.
+          if (Get-NetTCPConnection -State Listen -LocalPort 3000, 5433 -ErrorAction SilentlyContinue) { throw "Still listening" }
+          exit 0
+
+      - name: Stop the app and the database (macOS, Linux)
+        if: runner.os != 'Windows'
+        run: |
+          pkill -f "next dev" || true
+          pkill -f "local-postgres" || true
+          sleep 5
+          pkill postgres || true
+          sleep 2
+
+      - name: Restart the database
+        run: |
+          npm run db:local > db2.log 2>&1 &
+          for i in $(seq 1 120); do grep -q "running on port" db2.log && break; sleep 1; done
+          cat db2.log
+          grep -q "running on port" db2.log
+
+      - name: Build and start in production mode
+        run: |
+          npm run build
+          npm start > start.log 2>&1 &
+          for i in $(seq 1 120); do curl -fs -o /dev/null http://localhost:3000/api/health/live && break; sleep 1; done
+          curl -fsS http://localhost:3000/api/health
+
+      - name: Phase 2 (after the restart, the progress is still there)
+        run: LOCAL_CHECK_PHASE=2 npm run test:local-install
+
+      - name: Logs
+        if: always()
+        run: tail -n 60 db.log db2.log dev.log start.log 2>/dev/null || true

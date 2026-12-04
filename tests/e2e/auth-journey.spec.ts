@@ -15,6 +15,8 @@ test("learner can register, see the learning path, log out and log back in", asy
   await page.getByRole("link", { name: "Join the quest" }).click();
 
   await expect(page).toHaveURL(/\/register$/);
+  // A submit before the page's scripts load posts the form: credentials never go in the URL.
+  await expect(page.locator("form").first()).toHaveAttribute("method", "post");
   await page.getByLabel("Your name").fill("E2E Learner");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill("short");
@@ -58,6 +60,7 @@ test("learner can register, see the learning path, log out and log back in", asy
   // Protected pages redirect to login when signed out.
   await page.goto("/home");
   await expect(page).toHaveURL(/\/login/);
+  await expect(page.locator("form").first()).toHaveAttribute("method", "post");
 
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill("wrong-password-123");
