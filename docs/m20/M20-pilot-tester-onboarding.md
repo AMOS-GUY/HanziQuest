@@ -10,12 +10,12 @@ this repository is public.
 | Step                                                    | State                                                                                  |
 | ------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | D-087 (privacy notice, minimum age 16, retention)       | Merged (#73)                                                                           |
-| D-088 (pilot enforced in code)                          | #74                                                                                    |
+| D-088 (pilot enforced in code)                          | Merged (#74)                                                                           |
 | GitHub `staging` environment                            | Exists. Required reviewer: the owner. Deployments from `main` only. **No secrets yet** |
 | Neon project `hanziquest-staging`                       | **Not created**                                                                        |
 | Render service `hanziquest-staging`                     | **Not created** (the URL answers 404)                                                  |
 | Staging Super Admin                                     | Not seeded                                                                             |
-| Staging acceptance suite                                | Not run against staging (13/13 against the local rehearsal)                            |
+| Staging acceptance suite                                | Not run against staging (14/14 against the local rehearsal)                            |
 | Staff reset links on staging (D-089)                    | In `render.staging.yaml`                                                               |
 | Tester's age (16+)                                      | **Unconfirmed**                                                                        |
 | Legal placeholders (jurisdiction, 16–17, governing law) | **Still open** (`M20-pilot-privacy-and-retention.md`)                                  |
