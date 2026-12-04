@@ -4,6 +4,44 @@ Newest first. Each entry: decision, why, consequences.
 
 ## 2026-12-03 — M20 staging pilot
 
+**D-087 · Pilot privacy notice, minimum age 16, and the approved retention schedule (owner
+decisions O-3, O-4, O-5).** Decided by the owner on 2026-12-03 for the D-086 pilot. Implemented
+in the PR that adds this entry; `LEGAL_VERSION` is bumped only after the owner reviews the
+documents and the implementation together.
+
+- **Operator and contact.** The operator and the privacy and security contact are in
+  `features/legal/operator.ts`. They're shown on the privacy notice, terms and beta guide.
+- **Minimum age 16 (O-4).**
+  - **Registration:** requires "I confirm that I am at least 16". The sign-up action enforces it
+    on the server (`registrationConfirmationErrors`), not only the browser.
+  - **Recorded:** `Profile.ageConfirmedAt` and `ageConfirmedMinimum`.
+  - **Self-declaration only:** no date of birth is collected.
+  - **Undecided:** whether 16- and 17-year-olds need more safeguards depends on the jurisdiction.
+    It's open for the owner, and registration of external testers waits for it.
+- **Handwriting research is excluded from the pilot.**
+  - **Writing is learning data only:** grading, progress, reviews and disputes.
+  - **No research:** no lab recruitment, samples or research consent, and no replay or tuning of
+    the checker on pilot data.
+  - **Unchanged:** the M12 lab code and its historical data. The lab stays staff-only.
+- **Retention (O-5), `APPROVED_RETENTION`:**
+  - **Audit records and feedback: 90 days.** Deleted automatically, after start-up and daily
+    (`retention-job.ts`), only in a hosted deployment whose database is ready for it.
+  - **Pilot accounts and their learning data:** deleted within 30 days after the recorded pilot
+    end (`npm run ops:pilot-close`).
+  - **Encrypted backups: 30 days** (artifact retention).
+  - **Expired rate-limit records:** deleted automatically. The shared store now keeps an HMAC of
+    each key, never an email or IP address.
+- **Account deletion is described as it really works.**
+  - **Learning data** is deleted at once.
+  - **Audit records** keep the account id, IP and user agent, unlinked, until they're 90 days old.
+  - **Feedback** stays unlinked until it's 90 days old.
+  - **Backups** keep the account until they expire.
+
+  No retention exception was added.
+
+- **Unchanged:** D-056 and D-086, including the two-tester limit, invite-only registration and
+  `LEARNER` only. Gate 8 still applies.
+
 **D-086 · A two-tester staging pilot is allowed, with conditions (owner decision O-15).**
 Approved with conditions by the owner on 2026-12-03. It's a narrow exception to D-056, which
 otherwise stands: staging stays synthetic apart from this pilot. The plan is

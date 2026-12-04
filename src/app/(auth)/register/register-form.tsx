@@ -11,6 +11,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/forms/form-field";
+import { MINIMUM_AGE } from "@/features/legal/age";
 
 export function RegisterForm({
   inviteRequired = false,
@@ -27,6 +28,7 @@ export function RegisterForm({
       displayName: "",
       email: "",
       password: "",
+      confirmAge: false as true,
       acceptTerms: false as true,
       inviteCode: defaultInvite,
     },
@@ -77,6 +79,23 @@ export function RegisterForm({
       >
         <Input type="password" autoComplete="new-password" {...form.register("password")} />
       </FormField>
+      <div className="flex flex-col gap-1">
+        <label className="flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="accent-primary mt-0.5 size-5 shrink-0"
+            aria-invalid={errors.confirmAge ? true : undefined}
+            aria-describedby={errors.confirmAge ? "confirmAge-error" : undefined}
+            {...form.register("confirmAge")}
+          />
+          <span>I confirm that I am at least {MINIMUM_AGE} years old.</span>
+        </label>
+        {errors.confirmAge ? (
+          <p id="confirmAge-error" className="text-danger text-sm font-semibold">
+            {errors.confirmAge.message}
+          </p>
+        ) : null}
+      </div>
       <div className="flex flex-col gap-1">
         <label className="flex items-start gap-2 text-sm">
           <input

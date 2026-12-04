@@ -1,12 +1,13 @@
 /**
  * Retention for operational data. Dry run unless --apply is given.
- *   npm run ops:prune -- --audit-days 365 --sync-days 90            # show what would go
- *   npm run ops:prune -- --audit-days 365 --sync-days 90 --apply    # delete it
- * Choose the periods with the owner (docs/LEGAL_REVIEW.md) and record them in DEPLOYMENT.md.
+ *   npm run ops:prune -- --approved             # the approved schedule (D-087), dry run
+ *   npm run ops:prune -- --approved --apply     # apply it now (the hosted app also does, daily)
+ *   npm run ops:prune -- --audit-days 90 --feedback-days 90 --sync-days 30 --apply
+ * Other periods need a new owner decision (APPROVED_RETENTION in features/operations/retention.ts).
  */
 import "dotenv/config";
 import { createPrismaClient } from "../src/lib/database/client";
-import { pruneOperationalData } from "../src/features/operations/retention";
+import { APPROVED_RETENTION, pruneOperationalData } from "../src/features/operations/retention";
 
 function numberArg(name: string) {
   const i = process.argv.indexOf(name);
@@ -20,14 +21,17 @@ async function main() {
   const apply = process.argv.includes("--apply");
   const prisma = createPrismaClient();
   try {
+    const approved = process.argv.includes("--approved");
     const result = await pruneOperationalData(prisma, {
-      auditDays: numberArg("--audit-days"),
+      auditDays: approved ? APPROVED_RETENTION.auditDays : numberArg("--audit-days"),
+      feedbackDays: approved ? APPROVED_RETENTION.feedbackDays : numberArg("--feedback-days"),
       syncDays: numberArg("--sync-days"),
       apply,
     });
     console.log(
       `${result.applied ? "Deleted" : "Would delete (dry run; add --apply)"}: ` +
-        `${result.counts.auditLog} audit entries, ${result.counts.syncEvents} processed sync events, ` +
+        `${result.counts.auditLog} audit entries, ${result.counts.feedback} feedback messages, ` +
+        `${result.counts.syncEvents} processed sync events, ` +
         `${result.counts.rateLimitBuckets} expired rate-limit buckets, ` +
         `${result.counts.passwordResetLinks} expired or used reset links.`,
     );

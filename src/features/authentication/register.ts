@@ -4,6 +4,7 @@ import { hashPassword } from "@/lib/auth/password";
 import { recordAudit } from "@/lib/audit";
 import { registerSchema } from "@/lib/validation/auth";
 import { LEGAL_VERSION } from "@/features/legal/version";
+import { MINIMUM_AGE } from "@/features/legal/age";
 import { redeemInvite } from "@/features/invites/invites";
 
 export type RegisterResult =
@@ -32,7 +33,7 @@ export async function registerUser(
     }
     return { ok: false, error: "invalid", fieldErrors };
   }
-  const { email, password, displayName, acceptTerms, inviteCode } = parsed.data;
+  const { email, password, displayName, acceptTerms, confirmAge, inviteCode } = parsed.data;
   if (context.requireInvite && !inviteCode) return { ok: false, error: "invite_invalid" };
 
   const passwordHash = await hashPassword(password);
@@ -53,6 +54,9 @@ export async function registerUser(
             create: {
               displayName,
               ...(acceptTerms ? { termsAcceptedAt: new Date(), termsVersion: LEGAL_VERSION } : {}),
+              ...(confirmAge
+                ? { ageConfirmedAt: new Date(), ageConfirmedMinimum: MINIMUM_AGE }
+                : {}),
             },
           },
           roles: { create: { roleId: learnerRole.id } },

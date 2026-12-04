@@ -270,6 +270,10 @@ model Profile {
   /// When the learner accepted the beta terms and privacy notice, and which version.
   termsAcceptedAt        DateTime?
   termsVersion           String?
+  /// When the learner confirmed the minimum age at registration (O-4, D-087). Self-declared.
+  ageConfirmedAt         DateTime?
+  /// The minimum age they confirmed (MINIMUM_AGE at the time).
+  ageConfirmedMinimum    Int?
   createdAt              DateTime        @default(now())
   updatedAt              DateTime        @updatedAt
 
