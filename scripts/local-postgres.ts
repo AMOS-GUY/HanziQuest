@@ -8,6 +8,7 @@
  * Production and CI use a regular PostgreSQL server instead (see docs/DEPLOYMENT.md).
  */
 import EmbeddedPostgres from "embedded-postgres";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -16,6 +17,17 @@ const dataDir = path.resolve(".local/postgres");
 const databases = ["hanziquest", "hanziquest_test"];
 // PostgreSQL's own messages, shown only if starting fails (they are noisy otherwise).
 const recentLogs: string[] = [];
+
+/**
+ * PostgreSQL refuses to run as a Windows administrator ("Run as administrator" terminals, CI
+ * runners). `pg_ctl` drops those rights itself, so an elevated terminal starts it that way.
+ * `net session` succeeds only in an elevated process.
+ */
+const elevatedWindows =
+  process.platform === "win32" && spawnSync("net", ["session"], { stdio: "ignore" }).status === 0;
+const pgCtl = path.resolve("node_modules/@embedded-postgres/windows-x64/native/bin/pg_ctl.exe");
+const pgCtlRun = (args: string[]) =>
+  spawnSync(pgCtl, ["-D", dataDir, ...args], { encoding: "utf8" });
 
 async function main() {
   const firstRun = !fs.existsSync(path.join(dataDir, "PG_VERSION"));
@@ -37,7 +49,25 @@ async function main() {
     console.log("Initialising local PostgreSQL cluster in .local/postgres ...");
     await pg.initialise();
   }
-  await pg.start();
+  if (elevatedWindows) {
+    console.log(
+      "Administrator terminal: starting PostgreSQL through pg_ctl (it drops those rights).",
+    );
+    // A server left running by an earlier, interrupted run is reused.
+    if (pgCtlRun(["status"]).status !== 0)
+      execFileSync(pgCtl, [
+        "-D",
+        dataDir,
+        "-o",
+        `-p ${port}`,
+        "-l",
+        path.join(dataDir, "server.log"),
+        "-w",
+        "start",
+      ]);
+  } else {
+    await pg.start();
+  }
 
   for (const name of databases) {
     try {
@@ -52,7 +82,8 @@ async function main() {
   console.log(`DATABASE_URL=postgresql://hanziquest:hanziquest@localhost:${port}/hanziquest`);
 
   const shutdown = async () => {
-    await pg.stop();
+    if (elevatedWindows) pgCtlRun(["-m", "fast", "-w", "stop"]);
+    else await pg.stop();
     process.exit(0);
   };
   process.on("SIGINT", shutdown);
@@ -64,8 +95,6 @@ async function main() {
 main().catch((error) => {
   console.error("Could not start the local PostgreSQL:", error ?? "(no details)");
   if (recentLogs.length) console.error(`PostgreSQL said:\n${recentLogs.join("\n")}`);
-  console.error(
-    'See docs/LOCAL_TESTING.md, Troubleshooting. A terminal opened with "Run as administrator" can\'t start PostgreSQL: use a normal one.',
-  );
+  console.error("See docs/LOCAL_TESTING.md, Troubleshooting.");
   process.exit(1);
 });
