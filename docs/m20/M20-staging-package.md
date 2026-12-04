@@ -103,7 +103,7 @@ This needs **separate explicit approval** (Gate 8).
 - [ ] **Database:** a separate Neon project, whose marker is `staging`.
 - [ ] **Readiness:** `/api/health` shows `environment: staging` and `migrations: ok`.
 - [ ] **Secrets:** unique to `staging`, with no repository-level secrets.
-- [ ] **Email:** none. The app sends no email; reset links are staff-issued and off.
+- [ ] **Email:** none. The app sends no email; reset links are staff-issued, on for staging only (D-089).
 - [ ] **External services:** the only outbound call is optional error reporting. When
       `SENTRY_DSN` is set, errors go to a Sentry-compatible endpoint through its HTTP API, with no
       SDK (`lib/monitoring/report.ts`, D-031).

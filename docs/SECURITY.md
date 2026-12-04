@@ -153,10 +153,11 @@ All of them are shared across instances through PostgreSQL in production.
 6. **Account deletion is immediate and permanent**, with no grace period. The interface says so
    before confirming.
 
-## Password reset procedure (draft, needs owner approval)
+## Password reset procedure
 
-**Not approved.** This is a draft for the owner. Until the owner approves it, leave
-`PASSWORD_RESET_LINKS` unset in production. The admin card then says the feature is turned off,
+**Approved for the staging pilot only (D-089, 2026-12-04).** `render.staging.yaml` sets
+`PASSWORD_RESET_LINKS=on`. For production it is still a draft: leave `PASSWORD_RESET_LINKS`
+unset there until the owner approves it. The admin card then says the feature is turned off,
 and every link is refused.
 
 ### Who can create a link

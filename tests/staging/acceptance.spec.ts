@@ -344,15 +344,53 @@ test("administration: staff sign-in, curriculum, content, feedback and users", a
     expect(r?.status(), path).toBe(200);
     await expect(p.getByRole("heading", { level: 1, name: heading })).toBeVisible();
   }
-  // Staging is invite-only and reset links are off (the default).
+  // Staging is invite-only. Staff reset links are on for the pilot (D-089), and the
+  // operations page says so.
   await p.goto("/admin/operations");
   await expect(p.getByText(/invite/i).first()).toBeVisible();
-  await expect(p.getByText("PASSWORD_RESET_LINKS")).toHaveCount(0);
+  await expect(p.getByText("PASSWORD_RESET_LINKS").first()).toBeVisible();
+  await ctx.close();
+});
+
+// ── Account recovery (D-089) ──────────────────────────────────────────────────
+
+test("recovery: a staff reset link works once and signs the learner in with the new password", async ({
+  browser,
+}) => {
+  const staff = await newContext(browser);
+  const p = await staff.newPage();
+  await logIn(p, ADMIN.email, ADMIN.password);
+  await expect(p).toHaveURL(/\/home$|\/admin/);
   await p.goto(`/admin/users?q=${encodeURIComponent(learner.email)}`);
   await p
     .getByRole("link", { name: /Staging check/ })
     .first()
     .click();
-  await expect(p.getByText("Turned off on this server")).toBeVisible();
-  await ctx.close();
+  await p.locator("#reset-reason").fill("Staging acceptance: synthetic learner");
+  await p.getByRole("button", { name: "Create reset link" }).click();
+  const shown = p.getByRole("status").filter({ hasText: "Reset link created" });
+  await expect(shown).toBeVisible();
+  const link = (await shown.locator("p.font-mono").textContent())!.trim();
+  expect(link.startsWith(`${BASE}/reset-password`)).toBe(true);
+  await staff.close();
+
+  const tester = await newContext(browser);
+  const t = await tester.newPage();
+  const next = secret();
+  await t.goto(link);
+  await expect(t.getByRole("heading", { name: "Choose a new password" })).toBeVisible();
+  await t.getByLabel("New password", { exact: true }).fill(next);
+  await t.getByLabel("Repeat new password").fill(next);
+  await t.getByRole("button", { name: "Set new password" }).click();
+  await expect(t.getByText("Password changed.")).toBeVisible();
+  learner.password = next;
+  await logIn(t, learner.email, learner.password);
+  await expect(t).toHaveURL(/\/home$/);
+  await tester.close();
+  // The link works once (checked signed out: signed-in visitors are sent home).
+  const again = await newContext(browser);
+  const g = await again.newPage();
+  await g.goto(link);
+  await expect(g.getByText(/not valid any more/)).toBeVisible();
+  await again.close();
 });

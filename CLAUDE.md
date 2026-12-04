@@ -82,7 +82,8 @@ npm run content:validate
   never written) come from `getPlacementChecks`; they never write schedules (D-044).
 - Password reset links are staff-issued (D-045, `features/account/password-reset.ts`); only token
   hashes are stored. Policy is re-checked at use (`usableNow`), and `PASSWORD_RESET_LINKS` is off
-  in production until the owner approves (D-047). Playwright's :3100 server turns it on.
+  in production until the owner approves (D-047); staging has it on for the pilot (D-089).
+  Playwright's :3100 server turns it on.
 - ESLint forbids `dangerouslySetInnerHTML`, `innerHTML` and created scripts: the CSP relies on
   it (D-046).
 - Health: `/api/health/live` is liveness (no DB, Docker HEALTHCHECK); `/api/health` is readiness
