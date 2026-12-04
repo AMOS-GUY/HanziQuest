@@ -175,7 +175,8 @@ files or staff credentials.
 > **2. Your invitation code.** I'll send it to you separately. It works once and expires on
 > **[date]**. If it expires before you use it, tell me and I'll send a new one.
 >
-> **3. Register.** Choose **Register** and enter:
+> **3. Register.** Choose **Join the quest** (or go straight to
+> https://hanziquest-staging.onrender.com/register) and enter:
 >
 > - an email address you actually read (it's your login, and I'd use it to help if you forget
 >   your password; the app never emails you);
