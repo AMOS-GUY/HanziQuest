@@ -138,5 +138,13 @@ npm run content:validate
   accuracy evidence. Replay uses `readOnlyClient`. Changing the engine or content changes the
   pinned findings in `tests/unit/handwriting-diagnostics.test.ts` on purpose: update them with a
   decision entry (D-066 to D-069).
+- Staging pilot (D-086 to D-088): invites have a `purpose`. Staging takes only `SYNTHETIC`
+  (`@example.test` emails) and `PILOT_TESTER` (single-use, 1-7 days). At most two pilot testers
+  ever: the `PilotTesterRegistration` ledger is append-only and has no User link; capacity
+  changes take `lockPilotCapacity` (`features/invites/pilot-capacity.ts`). Pilot testers stay
+  `LEARNER` only. `registerUser` itself requires age and terms. The retention job runs on staging
+  only, and staging refuses `SENTRY_DSN`. Feedback deletion is `feedback:delete` (Super Admin).
+- Raw SQL in tests or rehearsals: the local cluster's time zone isn't UTC, and timestamp columns
+  hold UTC. Use `now() at time zone 'UTC'`, never bare `now()`.
 - The service worker (`public/sw.js`) registers in production builds only. Bump `VERSION` in it
   when caching rules change. Test offline flows with `npm run build` + Playwright.

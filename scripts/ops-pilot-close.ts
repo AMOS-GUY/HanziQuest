@@ -1,10 +1,12 @@
 /**
- * Deletes every pilot account (LEARNER only) and its learning data after the D-086 pilot ends
+ * Deletes every pilot tester account and its learning data after the D-086 pilot ends
  * (D-087: within 30 days of the end date). Dry run unless --apply is given.
- *   npm run ops:pilot-close -- --ended 2027-01-31            # show what would go
- *   npm run ops:pilot-close -- --ended 2027-01-31 --apply    # delete it
- * Refuses a production database and a future end date. Procedure:
- * docs/m20/M20-pilot-privacy-and-retention.md.
+ *   npm run staging:ops:pilot-close -- --ended 2027-01-31            # show what would go
+ *   npm run staging:ops:pilot-close -- --ended 2027-01-31 --apply    # delete it
+ * The staging:* form reads the direct URL from .env.staging.local, like the other staging
+ * scripts; `ops:pilot-close` is the same command for a local rehearsal database.
+ * Refuses any database not marked "staging" (production, unmarked or unknown) and a future end
+ * date (D-088). Procedure: docs/m20/M20-pilot-privacy-and-retention.md.
  */
 import "dotenv/config";
 import { createPrismaClient } from "../src/lib/database/client";
@@ -22,8 +24,9 @@ function endDate() {
 async function main() {
   const apply = process.argv.includes("--apply");
   const endedOn = endDate();
-  const url = process.env.MIGRATE_DATABASE_URL ?? process.env.DATABASE_URL;
-  console.log(`Target: ${describeDatabaseUrl(url)}`);
+  const source = process.env.MIGRATE_DATABASE_URL ? "MIGRATE_DATABASE_URL" : "DATABASE_URL";
+  const url = process.env[source];
+  console.log(`Target (${source}): ${describeDatabaseUrl(url)}`);
   const prisma = createPrismaClient(url);
   try {
     const result = await closePilotAccounts(prisma, { endedOn, apply });
@@ -33,6 +36,11 @@ async function main() {
         `${result.accounts} pilot account(s). Deadline: ${deadline}` +
         (result.overdue ? " (PASSED: delete now and record the delay)." : "."),
     );
+    if (result.unexpected > 0)
+      console.warn(
+        `WARNING: ${result.unexpected} learner account(s) are neither pilot testers nor synthetic ` +
+          "(@example.test). D-056 says there should be none. They are NOT deleted: check them.",
+      );
   } finally {
     await prisma.$disconnect();
   }

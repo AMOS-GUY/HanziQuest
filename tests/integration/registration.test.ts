@@ -17,7 +17,13 @@ describe("registerUser", () => {
     const email = uniqueEmail("reg");
     const result = await registerUser(
       prisma,
-      { displayName: "Mei", email: email.toUpperCase(), password: "correct-horse-battery" },
+      {
+        displayName: "Mei",
+        email: email.toUpperCase(),
+        password: "correct-horse-battery",
+        acceptTerms: true,
+        confirmAge: true,
+      },
       { ip: "203.0.113.5", userAgent: "vitest" },
     );
     expect(result.ok).toBe(true);
@@ -40,7 +46,7 @@ describe("registerUser", () => {
     expect(audit?.ipAddress).toBe("203.0.113.5");
   });
 
-  it("records the minimum-age confirmation and its time when given (O-4)", async () => {
+  it("records the minimum-age confirmation and its time (O-4)", async () => {
     const before = Date.now();
     const confirmed = await registerUser(prisma, {
       displayName: "Age",
@@ -54,25 +60,54 @@ describe("registerUser", () => {
     const profile = await prisma.profile.findUniqueOrThrow({ where: { userId: confirmed.userId } });
     expect(profile.ageConfirmedMinimum).toBe(16);
     expect(profile.ageConfirmedAt!.getTime()).toBeGreaterThanOrEqual(before - 1000);
+    expect(profile.termsAcceptedAt).not.toBeNull();
+  });
 
-    // The service records only what was confirmed; the sign-up action refuses the rest.
-    const unconfirmed = await registerUser(prisma, {
+  // D-088: the service itself refuses, so no caller can skip the age or terms confirmation.
+  it.each([
+    ["no confirmations", {}],
+    ["age only", { confirmAge: true }],
+    ["terms only", { acceptTerms: true }],
+    ["age as text", { confirmAge: "true", acceptTerms: true }],
+    ["terms as a number", { confirmAge: true, acceptTerms: 1 }],
+    ["age false", { confirmAge: false, acceptTerms: true }],
+  ])("refuses registration with %s and writes nothing", async (_, confirmations) => {
+    const email = uniqueEmail("age-no");
+    const result = await registerUser(prisma, {
       displayName: "No age",
-      email: uniqueEmail("age-no"),
+      email,
       password: "correct-horse-battery",
+      ...confirmations,
     });
-    if (!unconfirmed.ok) throw new Error("expected registration to succeed");
-    const other = await prisma.profile.findUniqueOrThrow({ where: { userId: unconfirmed.userId } });
-    expect(other.ageConfirmedAt).toBeNull();
-    expect(other.ageConfirmedMinimum).toBeNull();
+    expect(result.ok).toBe(false);
+    if (!result.ok && result.error === "invalid") {
+      const expected = [
+        ...((confirmations as { acceptTerms?: unknown }).acceptTerms === true
+          ? []
+          : ["acceptTerms"]),
+        ...((confirmations as { confirmAge?: unknown }).confirmAge === true ? [] : ["confirmAge"]),
+      ].sort();
+      expect(Object.keys(result.fieldErrors).sort()).toEqual(expected);
+    } else throw new Error("expected field errors");
+    expect(await prisma.user.count({ where: { email } })).toBe(0);
   });
 
   it("rejects a duplicate email regardless of case", async () => {
     const email = uniqueEmail("dup");
     expect(
-      (await registerUser(prisma, { displayName: "A", email, password: "password-123" })).ok,
+      (
+        await registerUser(prisma, {
+          acceptTerms: true,
+          confirmAge: true,
+          displayName: "A",
+          email,
+          password: "password-123",
+        })
+      ).ok,
     ).toBe(true);
     const second = await registerUser(prisma, {
+      acceptTerms: true,
+      confirmAge: true,
       displayName: "B",
       email: email.toUpperCase(),
       password: "password-456",
@@ -82,7 +117,13 @@ describe("registerUser", () => {
 
   it("returns field errors for invalid input and writes nothing", async () => {
     const before = await prisma.user.count();
-    const result = await registerUser(prisma, { displayName: "", email: "bad", password: "x" });
+    const result = await registerUser(prisma, {
+      acceptTerms: true,
+      confirmAge: true,
+      displayName: "",
+      email: "bad",
+      password: "x",
+    });
     expect(result.ok).toBe(false);
     if (!result.ok && result.error === "invalid") {
       expect(Object.keys(result.fieldErrors).sort()).toEqual(["displayName", "email", "password"]);

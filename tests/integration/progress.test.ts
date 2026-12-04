@@ -34,6 +34,8 @@ function ink(hanzi: string, seed = 1) {
 
 async function newUser(timezone = "UTC") {
   const r = await registerUser(prisma, {
+    acceptTerms: true,
+    confirmAge: true,
     displayName: "P",
     email: uniqueEmail("progress"),
     password: "password-1234",

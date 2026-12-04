@@ -26,6 +26,8 @@ const prisma = testPrisma();
 
 async function newUser() {
   const r = await registerUser(prisma, {
+    acceptTerms: true,
+    confirmAge: true,
     displayName: "P",
     email: uniqueEmail("place"),
     password: "password-1234",

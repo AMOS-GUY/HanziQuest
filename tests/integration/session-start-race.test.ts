@@ -70,6 +70,8 @@ afterAll(async () => {
 
 async function newLearner() {
   const r = await registerUser(prisma, {
+    acceptTerms: true,
+    confirmAge: true,
     displayName: "Racer",
     email: uniqueEmail("race"),
     password: "password-1234",

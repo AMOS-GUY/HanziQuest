@@ -29,6 +29,8 @@ const strokes: StrokeData = {
 
 async function newUser(prefix: string) {
   const result = await registerUser(prisma, {
+    acceptTerms: true,
+    confirmAge: true,
     displayName: prefix,
     email: uniqueEmail(prefix),
     password: "password-1234",

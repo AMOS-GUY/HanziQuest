@@ -1,8 +1,9 @@
 /**
  * Staging acceptance suite (M11, docs/M11_STAGING_ACCEPTANCE.md). HTTP only, against a
  * deployed invite-only server, with synthetic accounts:
- * - learners are created through STAGING_INVITE_CODE (a multi-use, short-lived invite the
- *   staging admin creates for the run);
+ * - learners are created through STAGING_INVITE_CODE: a SYNTHETIC invite (D-088), multi-use and
+ *   short-lived, that the staging admin creates for the run. It only accepts @example.test
+ *   addresses and never uses a pilot tester slot. Never use a PILOT_TESTER invite here;
  * - the admin is STAGING_ADMIN_EMAIL / STAGING_ADMIN_PASSWORD (the seeded staging Super Admin).
  * The run is serial: later steps reuse the learner created in the first step.
  */
@@ -34,6 +35,7 @@ async function registerWithInvite(
   email: string,
   password: string,
   invite = INVITE,
+  { confirmAge = true }: { confirmAge?: boolean } = {},
 ) {
   await p.goto("/register");
   await expect(p.getByText("The HanziQuest beta is invite-only")).toBeVisible();
@@ -41,6 +43,8 @@ async function registerWithInvite(
   await p.getByLabel("Your name").fill(name);
   await p.getByLabel("Email").fill(email);
   await p.getByLabel("Password", { exact: true }).fill(password);
+  // D-087/D-088: the minimum age and the beta terms are both confirmed, as a tester would.
+  if (confirmAge) await p.getByRole("checkbox", { name: /at least 16/ }).check();
   await p.getByRole("checkbox", { name: /beta terms/ }).check();
   await p.getByRole("button", { name: "Create account" }).click();
 }
@@ -139,6 +143,22 @@ test("security: registration is invite-only", async ({ browser }) => {
   await ctx.close();
 });
 
+test("security: the synthetic invite takes @example.test only, and the age is required (D-088)", async ({
+  browser,
+}) => {
+  const ctx = await newContext(browser);
+  const p = await ctx.newPage();
+  // example.com is reserved for documentation: no real person's address is ever submitted.
+  await registerWithInvite(p, "Not synthetic", `staging-check-${run}@example.com`, secret());
+  await expect(p.getByText(/only works with an @example.test address/)).toBeVisible();
+  await registerWithInvite(p, "No age", synthetic("noage"), secret(), INVITE, {
+    confirmAge: false,
+  });
+  await expect(p.getByText(/at least 16 to join/)).toBeVisible();
+  await expect(p).toHaveURL(/\/register/);
+  await ctx.close();
+});
+
 test("security: wrong passwords are refused, then rate limited", async ({ browser }) => {
   const ctx = await newContext(browser);
   const p = await ctx.newPage();
@@ -149,10 +169,12 @@ test("security: wrong passwords are refused, then rate limited", async ({ browse
   let limited = false;
   for (let i = 0; i < 12 && !limited; i += 1) {
     await logIn(p, nobody, `not-the-password-${i}`);
-    limited = await p
-      .getByText("Too many sign-in attempts")
-      .isVisible({ timeout: 5_000 })
-      .catch(() => false);
+    // Wait for the server's answer: isVisible() doesn't wait (its timeout is ignored), so
+    // checking straight after the click raced the response and never saw the limit.
+    await expect(
+      p.getByText(/Too many sign-in attempts|Invalid email or password|incorrect/i),
+    ).toBeVisible();
+    limited = await p.getByText("Too many sign-in attempts").isVisible();
   }
   expect(limited, "the login limiter (10 per 15 min) should trigger").toBe(true);
   await ctx.close();

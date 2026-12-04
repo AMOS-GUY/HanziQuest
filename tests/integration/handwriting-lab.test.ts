@@ -67,6 +67,8 @@ const consent = (participantCode: string, extra: Record<string, unknown> = {}) =
 
 async function newActor(prefix: string): Promise<Actor> {
   const result = await registerUser(prisma, {
+    acceptTerms: true,
+    confirmAge: true,
     displayName: prefix,
     email: uniqueEmail(prefix),
     password: "password-1234",

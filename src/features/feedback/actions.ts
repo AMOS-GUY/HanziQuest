@@ -8,7 +8,7 @@ import { adminMutationLimiter, feedbackLimiter } from "@/lib/security/rate-limit
 import { getRequestInfo } from "@/lib/security/request-info";
 import { DomainError } from "@/features/administration/services";
 import type { FormState } from "@/features/administration/curriculum-actions";
-import { submitFeedback, updateFeedbackStatus } from "./feedback";
+import { deleteFeedback, submitFeedback, updateFeedbackStatus } from "./feedback";
 
 function fields(formData: FormData) {
   return Object.fromEntries(
@@ -65,6 +65,52 @@ export async function setFeedbackStatusAction(
     );
     revalidatePath("/admin/feedback");
     return { ok: true, message: "Updated." };
+  } catch (error) {
+    if (error instanceof AuthorizationError)
+      return { ok: false, message: "You do not have permission to do that." };
+    return failure(error);
+  }
+}
+
+/**
+ * Deletes one feedback item (D-088). Super Admin only: `feedback:delete` is checked here and
+ * again in the service, so hiding the button is never the only guard.
+ */
+export async function deleteFeedbackAction(
+  id: string,
+  _: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  return deleteWith({ feedbackId: id }, formData);
+}
+
+/** Deletes every feedback item an account sent (D-088). Super Admin only. */
+export async function deleteAccountFeedbackAction(
+  userId: string,
+  _: FormState,
+  formData: FormData,
+): Promise<FormState> {
+  return deleteWith({ userId }, formData);
+}
+
+async function deleteWith(
+  target: { feedbackId: string } | { userId: string },
+  formData: FormData,
+): Promise<FormState> {
+  try {
+    const actor = await assertPermission("feedback:delete");
+    if (!(await adminMutationLimiter.consume(actor.id)).allowed)
+      return { ok: false, message: "Too many changes. Slow down." };
+    const meta = await getRequestInfo();
+    const { deleted } = await deleteFeedback(
+      prisma,
+      { id: actor.id, roles: actor.roles, ...meta },
+      target,
+      fields(formData),
+    );
+    revalidatePath("/admin/feedback");
+    if ("userId" in target) revalidatePath(`/admin/users/${target.userId}`);
+    return { ok: true, message: `Deleted ${deleted} feedback item${deleted === 1 ? "" : "s"}.` };
   } catch (error) {
     if (error instanceof AuthorizationError)
       return { ok: false, message: "You do not have permission to do that." };

@@ -18,6 +18,8 @@ const meta = { source: "integration test", licenseStatus: "ORIGINAL", verificati
 beforeAll(async () => {
   await ensureRoles(prisma);
   const r = await registerUser(prisma, {
+    acceptTerms: true,
+    confirmAge: true,
     displayName: "Editor",
     email: uniqueEmail("editor"),
     password: "password-1234",
@@ -208,6 +210,8 @@ describe("curriculum editing", () => {
     });
 
     const learner = await registerUser(prisma, {
+      acceptTerms: true,
+      confirmAge: true,
       displayName: "L",
       email: uniqueEmail("admin-learner"),
       password: "password-1234",

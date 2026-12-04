@@ -13,7 +13,13 @@ import { ensureRoles, testPrisma, uniqueEmail } from "./helpers";
 const prisma = testPrisma();
 
 async function newUser(password = "password-1234") {
-  const r = await registerUser(prisma, { displayName: "A", email: uniqueEmail("acct"), password });
+  const r = await registerUser(prisma, {
+    acceptTerms: true,
+    confirmAge: true,
+    displayName: "A",
+    email: uniqueEmail("acct"),
+    password,
+  });
   if (!r.ok) throw new Error("setup");
   return r.userId;
 }
@@ -173,6 +179,7 @@ describe("beta terms and feedback", () => {
     const { LEGAL_VERSION } = await import("@/features/legal/version");
     const { acceptTerms } = await import("@/features/account/account");
     const r = await registerUser(prisma, {
+      confirmAge: true,
       displayName: "T",
       email: uniqueEmail("terms"),
       password: "password-1234",
@@ -181,10 +188,13 @@ describe("beta terms and feedback", () => {
     if (!r.ok) throw new Error("setup");
     const p = await prisma.profile.findUniqueOrThrow({ where: { userId: r.userId } });
     expect(p.termsVersion).toBe(LEGAL_VERSION);
+    // An account that accepted older terms (registration now always records the current
+    // version, D-088), as after a LEGAL_VERSION bump: accepting again records the new one.
     const legacy = await newUser();
-    expect(
-      (await prisma.profile.findUniqueOrThrow({ where: { userId: legacy } })).termsVersion,
-    ).toBeNull();
+    await prisma.profile.update({
+      where: { userId: legacy },
+      data: { termsVersion: "2026-01-older-terms" },
+    });
     await acceptTerms(prisma, legacy);
     expect(
       (await prisma.profile.findUniqueOrThrow({ where: { userId: legacy } })).termsVersion,
