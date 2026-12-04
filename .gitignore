@@ -24,3 +24,5 @@ next-env.d.ts
 # Database backups contain personal data
 backups/
 .vs/
+# Written by `next dev` (Next.js agent rules); the repo keeps its own CLAUDE.md.
+/AGENTS.md
