@@ -96,8 +96,9 @@ shouldn't keep. Super Admin only.
 | CONTENT_REVIEWER  | no           | no                     | no     |
 | LEARNER           | no           | no                     | no     |
 
-The owner's decision names "SUPER_ADMIN and ADMIN". This codebase has no `ADMIN` role, so only
-Super Admin holds `feedback:delete`. If another role was meant, that needs an owner decision.
+The owner's decision named "SUPER_ADMIN and ADMIN". This codebase has no `ADMIN` role. On
+2026-12-04 the owner confirmed: Super Admin is the only deletion authority, every other role is
+denied, and no new role is invented.
 
 ## Local staging rehearsal (2026-12-04)
 
@@ -133,7 +134,6 @@ app's timestamp columns are UTC without a time zone. Use `now() at time zone 'UT
 
 ## Open items
 
-- **`ADMIN` role:** see above.
 - **Forgotten passwords:** a new account would need a new slot. Staff reset links (O-6) are
   off. Decide before the pilot how a locked-out tester is handled.
 - **Replacing a tester:** needs the owner's approval and a decision on how to record it.

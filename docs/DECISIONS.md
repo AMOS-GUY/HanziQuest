@@ -33,8 +33,8 @@ unchanged.
   every caller. On staging an invite is always required, whatever `REGISTRATION_MODE` says.
 - **Feedback deletion (D2).** New permission `feedback:delete`, held by `SUPER_ADMIN` only.
   - **There is no `ADMIN` role** in this codebase, so no other role holds it. SUPPORT, MODERATOR
-    and CURRICULUM_EDITOR keep triage (`feedback:manage`) only. If "ADMIN" meant another role,
-    that needs an owner decision.
+    and CURRICULUM_EDITOR keep triage (`feedback:manage`) only. The owner confirmed this on
+    2026-12-04: Super Admin is the only deletion authority and no new role is added.
   - One item, or every item an account sent, with a fixed reason (`DATA_SUBJECT_REQUEST`,
     `CONTAINS_PERSONAL_DATA`). Checked in the action and the service.
   - Each deleted item gets a `feedback.delete` audit entry with its kind, status, date, the
