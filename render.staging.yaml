@@ -32,7 +32,11 @@ services:
         value: "1"
       - key: DATABASE_POOL_MAX
         value: "3"
-      # Invite-only (the default) and reset links off (the default): leave both unset.
+      # Invite-only (the default): leave REGISTRATION_MODE unset.
+      # Staff-issued reset links are on for the pilot (D-089), staging only. Production keeps
+      # them off (render.yaml).
+      - key: PASSWORD_RESET_LINKS
+        value: "on"
       - key: DATABASE_URL
         sync: false # STAGING Neon *pooled* URL, sslmode=require
       - key: AUTH_SECRET

@@ -157,7 +157,7 @@ export function checkEnvironment(
       issues.push({
         name: "PASSWORD_RESET_LINKS",
         problem:
-          "is 'on': staff can create password reset links. Only after the owner approves the procedure in SECURITY.md",
+          "is 'on': staff can create password reset links. Approved for the staging pilot only (D-089); production needs the owner's approval of the procedure in SECURITY.md",
         fatal: false,
       });
     if (env.RATE_LIMIT_STORE === "memory")

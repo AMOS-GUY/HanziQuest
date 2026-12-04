@@ -4,6 +4,24 @@ Newest first. Each entry: decision, why, consequences.
 
 ## 2026-12-03 — M20 staging pilot
 
+**D-089 · Staff reset links are on for the staging pilot, and only there.** The owner asked on
+2026-12-04 for a secure, owner-assisted way to recover a pilot tester's account that doesn't
+use another slot. A new account can't be the answer: it would use the second of the two
+lifetime slots (D-088). The D-045/D-047 staff-issued reset link already meets the brief, so
+nothing new is built:
+
+- `render.staging.yaml` sets `PASSWORD_RESET_LINKS=on`. `render.yaml` (production) is
+  unchanged, so production keeps them off until the owner approves the procedure for it.
+- The `docs/SECURITY.md` procedure applies, and is approved for the staging pilot only. On
+  staging the only staff account is the owner's Super Admin, so the owner issues every link.
+- The link resets the existing account: no invite, no registration, no ledger row. Tested in
+  `tests/integration/d088-pilot.test.ts`; the staging acceptance suite runs the whole flow with
+  a synthetic learner.
+- The tester registers with an email address they read, so the owner can verify the request
+  by a reply from that address and send the link there.
+- Accepted limitation (unchanged from D-047): whoever creates a link could use it. The audit
+  log records both creation and use.
+
 **D-088 · The D-086 pilot is enforced in code (owner decisions D1, D2, D3).** Decided by the
 owner on 2026-12-04, after the D-087 gap review. Implemented in the PR that adds this entry.
 Technical controls only: the legal review items of D-087 stay open, and `LEGAL_VERSION` is

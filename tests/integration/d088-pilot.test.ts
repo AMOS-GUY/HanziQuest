@@ -17,6 +17,8 @@ import { closePilotAccounts, PilotCloseRefused } from "@/features/operations/pil
 import { runRetentionOnce } from "@/features/operations/retention-job";
 import { deleteFeedback, updateFeedbackStatus } from "@/features/feedback/feedback";
 import { ROLE_PERMISSIONS } from "@/lib/permissions/permissions";
+import { issuePasswordReset, resetPassword } from "@/features/account/password-reset";
+import { verifyPassword } from "@/lib/auth/password";
 import { ensureRoles, testPrisma, uniqueEmail } from "./helpers";
 
 const prisma = testPrisma();
@@ -297,6 +299,54 @@ describe("pilot testers stay LEARNER only (D-088)", () => {
     ).toBe(0);
     const other = await account();
     expect(await setUserRole(prisma, admin, other, "SUPPORT", true)).toEqual({ changed: true });
+  });
+});
+
+describe("pilot tester password recovery (D-089)", () => {
+  it("resets a tester's password with a staff link without using a slot or an invite", async () => {
+    const tester = await signUp((await pilotInvite("A")).code);
+    if (!tester.ok) throw new Error("setup");
+    const before = await pilotCapacity(prisma, new Date());
+    const invites = await prisma.betaInvite.count({ where: { purpose: "PILOT_TESTER" } });
+    const { token } = await issuePasswordReset(prisma, admin, tester.userId, {
+      reason: "Pilot tester locked out, confirmed from the account address",
+    });
+    await resetPassword(prisma, token, {
+      newPassword: "a-new-password-5678",
+      confirmPassword: "a-new-password-5678",
+    });
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: tester.userId } });
+    expect(await verifyPassword("a-new-password-5678", user.passwordHash!)).toBe(true);
+    expect(await verifyPassword(PASSWORD, user.passwordHash!)).toBe(false);
+    // Same account: no new registration, no new invite, the slot count unchanged.
+    expect(await pilotCapacity(prisma, new Date())).toEqual(before);
+    expect(before.registered).toBe(1);
+    expect(await prisma.betaInvite.count({ where: { purpose: "PILOT_TESTER" } })).toBe(invites);
+    expect(
+      await prisma.userRole.count({
+        where: { userId: tester.userId, role: { key: { not: "LEARNER" } } },
+      }),
+    ).toBe(0);
+    // Single use, and the audit entries never hold the token or a password.
+    await expect(
+      resetPassword(prisma, token, {
+        newPassword: "another-password-9",
+        confirmPassword: "another-password-9",
+      }),
+    ).rejects.toMatchObject({ code: "not_found" });
+    const audits = await prisma.auditLog.findMany({
+      where: {
+        entityId: tester.userId,
+        action: { in: ["user.password.reset_link", "user.password.reset"] },
+      },
+    });
+    expect(audits.map((a) => a.action).sort()).toEqual([
+      "user.password.reset",
+      "user.password.reset_link",
+    ]);
+    const serialized = JSON.stringify(audits);
+    expect(serialized).not.toContain(token);
+    expect(serialized).not.toContain("a-new-password-5678");
   });
 });
 

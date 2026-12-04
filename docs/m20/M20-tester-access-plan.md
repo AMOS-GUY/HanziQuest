@@ -37,11 +37,11 @@ pilot, single-use 1-7 day pilot invites, Learner-only testers, synthetic account
 
 The source is `M20-staging-package.md` and `render.staging.yaml`. It's unchanged here.
 
-| Part     | Setup                                                                                                                                                                                |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| App      | Render Free web service `hanziquest-staging`, Frankfurt, Docker. Auto-deploy off; deploys only through `deploy-staging.yml`. Default URL `https://hanziquest-staging.onrender.com`.  |
-| Database | Separate Neon Free project `hanziquest-staging`: pooled URL for the app, direct URL for migrations. `DeploymentMarker` = `staging`, else readiness is 503.                           |
-| Guards   | `APP_ENV=staging` refuses open registration and `SENTRY_DSN` at start-up and shows a "Staging" banner. Reset links are off (D-047). Only synthetic and pilot tester invites (D-088). |
+| Part     | Setup                                                                                                                                                                                                   |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| App      | Render Free web service `hanziquest-staging`, Frankfurt, Docker. Auto-deploy off; deploys only through `deploy-staging.yml`. Default URL `https://hanziquest-staging.onrender.com`.                     |
+| Database | Separate Neon Free project `hanziquest-staging`: pooled URL for the app, direct URL for migrations. `DeploymentMarker` = `staging`, else readiness is 503.                                              |
+| Guards   | `APP_ENV=staging` refuses open registration and `SENTRY_DSN` at start-up and shows a "Staging" banner. Staff reset links are on, staging only (D-089). Only synthetic and pilot tester invites (D-088). |
 
 ## Creating the tester's account
 
@@ -74,7 +74,8 @@ The source is `M20-staging-package.md` and `render.staging.yaml`. It's unchanged
   be revoked in Admin → Invites.
 - **A forgotten password** can't be fixed with a new invite and account any more: a new account
   needs a new pilot slot, and the two lifetime slots can't be refilled without the owner's
-  approval (D-088). Staff-issued reset links (O-6) are still off. This is an open owner decision.
+  approval (D-088). Instead, the owner sends a staff-issued reset link, which staging has on for
+  the pilot (D-089). See `M20-pilot-tester-onboarding.md`.
 
 ## Access from separate computers
 
