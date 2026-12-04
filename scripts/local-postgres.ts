@@ -14,6 +14,8 @@ import path from "node:path";
 const port = Number(process.env.LOCAL_PG_PORT ?? 5433);
 const dataDir = path.resolve(".local/postgres");
 const databases = ["hanziquest", "hanziquest_test"];
+// PostgreSQL's own messages, shown only if starting fails (they are noisy otherwise).
+const recentLogs: string[] = [];
 
 async function main() {
   const firstRun = !fs.existsSync(path.join(dataDir, "PG_VERSION"));
@@ -25,7 +27,10 @@ async function main() {
     persistent: true,
     // Windows defaults to WIN1252, which cannot store Chinese characters.
     initdbFlags: ["--encoding=UTF8", "--locale=C"],
-    onLog: () => {},
+    onLog: (message) => {
+      recentLogs.push(String(message).trim());
+      if (recentLogs.length > 40) recentLogs.shift();
+    },
   });
 
   if (firstRun) {
@@ -57,6 +62,10 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(error);
+  console.error("Could not start the local PostgreSQL:", error ?? "(no details)");
+  if (recentLogs.length) console.error(`PostgreSQL said:\n${recentLogs.join("\n")}`);
+  console.error(
+    'See docs/LOCAL_TESTING.md, Troubleshooting. A terminal opened with "Run as administrator" can\'t start PostgreSQL: use a normal one.',
+  );
   process.exit(1);
 });
