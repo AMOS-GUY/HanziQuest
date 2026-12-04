@@ -23,11 +23,15 @@ const recentLogs: string[] = [];
  * runners). `pg_ctl` drops those rights itself, so an elevated terminal starts it that way.
  * `net session` succeeds only in an elevated process.
  */
+// LOCAL_PG_USE_PG_CTL=1 forces that path, to test it from a normal terminal.
 const elevatedWindows =
-  process.platform === "win32" && spawnSync("net", ["session"], { stdio: "ignore" }).status === 0;
+  process.platform === "win32" &&
+  (process.env.LOCAL_PG_USE_PG_CTL === "1" ||
+    spawnSync("net", ["session"], { stdio: "ignore" }).status === 0);
 const pgCtl = path.resolve("node_modules/@embedded-postgres/windows-x64/native/bin/pg_ctl.exe");
+const serverLog = path.join(dataDir, "server.log");
 const pgCtlRun = (args: string[]) =>
-  spawnSync(pgCtl, ["-D", dataDir, ...args], { encoding: "utf8" });
+  spawnSync(pgCtl, ["-D", dataDir, ...args], { stdio: "ignore" });
 
 async function main() {
   const firstRun = !fs.existsSync(path.join(dataDir, "PG_VERSION"));
@@ -55,16 +59,19 @@ async function main() {
     );
     // A server left running by an earlier, interrupted run is reused.
     if (pgCtlRun(["status"]).status !== 0)
-      execFileSync(pgCtl, [
-        "-D",
-        dataDir,
-        "-o",
-        `-p ${port}`,
-        "-l",
-        path.join(dataDir, "server.log"),
-        "-w",
-        "start",
-      ]);
+      try {
+        // stdio "ignore": the server pg_ctl leaves running would otherwise hold our output
+        // pipe open, and this call would never return. Its messages go to server.log.
+        execFileSync(
+          pgCtl,
+          ["-D", dataDir, "-o", `-p ${port}`, "-l", serverLog, "-w", "-t", "90", "start"],
+          { stdio: "ignore" },
+        );
+      } catch (error) {
+        if (fs.existsSync(serverLog))
+          recentLogs.push(...fs.readFileSync(serverLog, "utf8").trim().split("\n").slice(-20));
+        throw error;
+      }
   } else {
     await pg.start();
   }
