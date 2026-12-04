@@ -134,8 +134,8 @@ app's timestamp columns are UTC without a time zone. Use `now() at time zone 'UT
 
 ## Open items
 
-- **Forgotten passwords:** a new account would need a new slot. Staff reset links (O-6) are
-  off. Decide before the pilot how a locked-out tester is handled.
+- **Forgotten passwords:** resolved by D-089: a staff reset link on staging, no new slot
+  (`M20-pilot-tester-onboarding.md`).
 - **Replacing a tester:** needs the owner's approval and a decision on how to record it.
 - **`GENERAL` invites on production:** unchanged D-041 behaviour. A production beta needs its
   own decisions anyway.
