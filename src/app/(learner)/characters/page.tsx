@@ -31,10 +31,11 @@ const LEVEL_LABEL = {
   MASTERED: "Mastered",
 } as const;
 
-function href(q: string, filter: LibraryFilter) {
+function href(q: string, filter: LibraryFilter, page = 1) {
   const params = new URLSearchParams();
   if (q) params.set("q", q);
   if (filter !== "all") params.set("filter", filter);
+  if (page > 1) params.set("page", String(page));
   const s = params.toString();
   return s ? `/characters?${s}` : "/characters";
 }
@@ -55,13 +56,18 @@ function Status({ c }: { c: LibraryCharacter }) {
 export default async function CharactersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; filter?: string }>;
+  searchParams: Promise<{ q?: string; filter?: string; page?: string }>;
 }) {
   const user = await requireUser();
   const params = await searchParams;
   const q = normalizeQuery(params.q);
   const filter = parseLibraryFilter(params.filter);
-  const { total, characters } = await getCharacterLibrary(prisma, user.id, { query: q, filter });
+  const requested = Number.parseInt(params.page ?? "1", 10);
+  const { total, matched, page, pageCount, characters } = await getCharacterLibrary(
+    prisma,
+    user.id,
+    { query: q, filter, page: Number.isFinite(requested) ? Math.min(requested, 10_000) : 1 },
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -113,7 +119,7 @@ export default async function CharactersPage({
         </ul>
       </nav>
 
-      {filter === "needs-work" && characters.length > 0 ? (
+      {filter === "needs-work" && matched > 0 ? (
         <Button asChild className="self-start">
           <Link href="/practice/weak">
             <PenLine aria-hidden /> Practise up to {WEAK_ROUND_SIZE} of them
@@ -122,7 +128,8 @@ export default async function CharactersPage({
       ) : null}
 
       <p className="text-muted-foreground text-sm" role="status">
-        {characters.length} of {total} character{total === 1 ? "" : "s"}
+        {matched} of {total} character{total === 1 ? "" : "s"}
+        {pageCount > 1 ? ` · page ${page} of ${pageCount}` : ""}
       </p>
 
       {total === 0 ? (
@@ -130,7 +137,7 @@ export default async function CharactersPage({
           <CardTitle>No characters yet</CardTitle>
           <CardDescription>No lessons are published yet. Check back soon.</CardDescription>
         </Card>
-      ) : characters.length === 0 ? (
+      ) : matched === 0 ? (
         <Card>
           <CardTitle>Nothing matches</CardTitle>
           <CardDescription>
@@ -165,6 +172,27 @@ export default async function CharactersPage({
           ))}
         </ul>
       )}
+
+      {pageCount > 1 ? (
+        <nav aria-label="Pages" className="flex items-center justify-between gap-2">
+          {page > 1 ? (
+            <Button asChild variant="secondary" size="sm">
+              <Link href={href(q, filter, page - 1)} rel="prev">
+                Previous
+              </Link>
+            </Button>
+          ) : (
+            <span />
+          )}
+          {page < pageCount ? (
+            <Button asChild variant="secondary" size="sm">
+              <Link href={href(q, filter, page + 1)} rel="next">
+                Next
+              </Link>
+            </Button>
+          ) : null}
+        </nav>
+      ) : null}
     </div>
   );
 }

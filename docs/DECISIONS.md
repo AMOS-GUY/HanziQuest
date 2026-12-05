@@ -25,6 +25,27 @@ The review page now shows:
 The round summary lists the characters missed in that round.
 
 Why not change intervals or ease: mastery and schedules are replayed from every attempt (D-020). A new formula would silently move every learner's existing schedule and mastery level on their next attempt, and change the pinned measurement findings. That needs retention evidence from real use and the owner's agreement. Ordering changes none of it: no schedule, mastery or XP value changes, and offline sync is unaffected because the queue is never stored. Engineering choice within the V3 brief.
+## 2026-12-05 — HanziQuest V3
+
+**D-093 · The character library runs in SQL.** Search (hanzi, pinyin with or without tones, v
+for ü, meaning), status filters, curriculum ordering and pagination (60 per page) are one
+parameterised statement in `features/learning/library.ts`. Tone folding is a `translate()` over
+a fixed list of tone-marked vowels, the SQL twin of `pinyinKey`; search terms are bound
+parameters compared with `strpos`, so `%` and `_` are literal. The visibility joins mirror
+`LEARNER_VISIBLE_LESSON`, and an integration test compares every filter and a range of searches
+with the old in-memory algorithm (kept in the test as the reference), including an archived
+curriculum. Existing indexes cover the joins (`LessonCharacter.characterId`, the mastery and
+schedule keys); substring search scans the visible characters, which is cheap at thousands of
+rows. A trigram index would need the `pg_trgm` extension and is deferred until the curriculum is
+that large. The word list still filters in memory.
+
+**D-092 · Every integration run starts from a fresh test database.** `tests/integration/
+global-setup.ts` drops and recreates the test database (`WITH (FORCE)`) before `migrate deploy`.
+It refuses anything that isn't on localhost, whose name lacks "test", or isn't a plain
+identifier. Why: capped, oldest-first queries (the dispute queue) and whole-table analyses (the
+handwriting lab) failed on a local database that had accumulated data from earlier runs. Tests
+still isolate themselves inside a run with unique identifiers. Consequence: never point
+`TEST_DATABASE_URL` at a database whose data you want to keep.
 
 ## 2026-12-05 — Product expansion sprint
 
