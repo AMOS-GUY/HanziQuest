@@ -308,6 +308,15 @@ Target public beta: **2026-12-08**.
 - [x] Admin lessons list: title search, status filters, readiness from the content-quality rule (D-100)
 - [x] Owner turned on secret scanning and push protection (2026-12-06). Verified enabled; 0 alerts (SECURITY.md, "Secret scanning")
 
+### Dependency and stale-PR cleanup (2026-12-06)
+
+- [x] Secret guard in the required `verify` check, plus an opt-in pre-commit hook (`npm run hooks:install`); covers DashScope values, which GitHub can't detect (D-101). PR #91
+- [x] Dependabot policy: no TypeScript majors (outside typescript-eslint's range), `@types/node` tracks Node 24 (D-102). PR #90; #10 and #11 closed
+- [x] Dependency updates merged one at a time after green checks: actions checkout, setup-node and upload-artifact v7 (#7, #8, #9); react-hook-form 7.92 (#38); production patches (#36); dev group of 9 incl. Prettier 3.10 and Playwright 1.65.2 (#93, replacing #68; tested combined with #36 before merging)
+- [x] Older PRs merged: M13 docs (#46), exploratory label (#47), page headings (#49), Firefox axe reload (#66)
+- [x] Full local run on `main` at `6bfd4e6`: lint, format, typecheck, unit (427), integration (295), build, e2e (66 passed, 32 skipped as designed). After #36 and #93: install, lint, format, typecheck and unit locally; the rest in CI
+- [ ] Owner decisions: #50, #51, #52, #53, #54, #64 (recommendations given), and the collaborator's #69
+
 ## Session log
 
 ### 2026-11-10 — Session 1 (M0 + M1)

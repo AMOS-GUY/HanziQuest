@@ -23,12 +23,12 @@ passes.
 
 Each item lands as its own PR, with tests, through the required `verify` and `docker` checks.
 
-1. **Dependency hygiene.**
+1. **Dependency hygiene.** Done 2026-12-06 (see PROGRESS, "Dependency and stale-PR cleanup").
    - Triage the open Dependabot PRs (#7 to #11, #36, #38, #68).
    - Merge the green ones one at a time.
    - Fix or close the failing ones: TypeScript 7 (#11) and the dev and production groups (#36, #68).
    - Done when: no open Dependabot PR older than a week, and CI is green.
-2. **Old open PRs.**
+2. **Old open PRs.** #46, #47, #49 and #66 merged 2026-12-06; the rest wait for the owner.
    - Rebase or close #46 to #54, #64 and #66, all green but stale. Several may already be covered
      by later work (for example, #51 and #52 overlap with the library and plan work).
    - Done when: each one is merged, or closed with a reason.
