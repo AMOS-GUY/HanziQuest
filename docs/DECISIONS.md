@@ -2,6 +2,19 @@
 
 Newest first. Each entry: decision, why, consequences.
 
+## 2026-12-05 — Product expansion sprint
+
+**D-090 · "Needs work" is a read-only rule over the replayed mastery record.** The character
+library, Home suggestions and the character page call a character "needs work" when the learner
+has written it from memory at least once and either recalls it less than 60 % of the time or
+their latest judged recall had a stroke order or direction fault. Mastered characters never
+need work, and characters never written from memory are "new", not weak
+(`features/learning/library-rules.ts`). Why: the sprint asks for weak-character
+recommendations without a competing scheduler. Consequences: suggestions link to the existing
+character practice; nothing reorders or changes the review schedule, XP or mastery, and the
+threshold is a display choice that can change without a migration or replay. Engineering
+choice within the sprint brief, not an owner decision; open to change after pilot feedback.
+
 ## 2026-12-03 — M20 staging pilot
 
 **D-089 · Staff reset links are on for the staging pilot, and only there.** The owner asked on
