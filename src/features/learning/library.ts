@@ -8,7 +8,6 @@ import type { AttemptResult, MasteryLevel, PracticeMode } from "@/generated/pris
 import { LEARNER_VISIBLE_LESSON } from "@/features/curriculum/visibility";
 import {
   HAN,
-  matchesQuery,
   NEEDS_WORK_MIN_ATTEMPTS,
   NEEDS_WORK_RECALL_RATE,
   needsWork,
@@ -52,19 +51,38 @@ function sqlPinyinKey(column: Prisma.Sql) {
   return Prisma.sql`regexp_replace(replace(lower(translate(${column}, ${TONED}, ${PLAIN})), 'v', 'u'), '[^a-z]', '', 'g')`;
 }
 
-/** SQL twin of `matchesQuery`. Search terms are bound parameters and compared literally. */
-function searchCondition(query: string): Prisma.Sql {
+/**
+ * SQL twin of `matchesQuery`. Search terms are bound parameters and compared literally. Column
+ * fragments are fixed by the callers below, never user input.
+ */
+function searchCondition(
+  query: string,
+  columns: {
+    hanzi: Prisma.Sql;
+    pinyin: Prisma.Sql;
+    meaning: Prisma.Sql;
+    alternatives?: Prisma.Sql;
+  } = {
+    hanzi: Prisma.sql`c.hanzi`,
+    pinyin: Prisma.sql`c.pinyin`,
+    meaning: Prisma.sql`c.meaning`,
+    alternatives: Prisma.sql`c."pinyinAlternatives"`,
+  },
+): Prisma.Sql {
   const q = query.trim();
   if (!q) return Prisma.sql`TRUE`;
   const han = [...q].filter((ch) => HAN.test(ch));
   if (han.length > 0)
-    return Prisma.sql`EXISTS (SELECT 1 FROM unnest(${han}::text[]) AS h(ch) WHERE strpos(c.hanzi, h.ch) > 0)`;
+    return Prisma.sql`EXISTS (SELECT 1 FROM unnest(${han}::text[]) AS h(ch) WHERE strpos(${columns.hanzi}, h.ch) > 0)`;
   const key = pinyinKey(q);
-  const meaning = Prisma.sql`strpos(lower(c.meaning), ${q.toLowerCase()}) > 0`;
+  const meaning = Prisma.sql`strpos(lower(${columns.meaning}), ${q.toLowerCase()}) > 0`;
   if (!key) return meaning;
+  const alternatives = columns.alternatives
+    ? Prisma.sql`OR EXISTS (SELECT 1 FROM unnest(${columns.alternatives}) AS a(p) WHERE strpos(${sqlPinyinKey(Prisma.sql`a.p`)}, ${key}) > 0)`
+    : Prisma.empty;
   return Prisma.sql`(
-    strpos(${sqlPinyinKey(Prisma.sql`c.pinyin`)}, ${key}) > 0
-    OR EXISTS (SELECT 1 FROM unnest(c."pinyinAlternatives") AS a(p) WHERE strpos(${sqlPinyinKey(Prisma.sql`a.p`)}, ${key}) > 0)
+    strpos(${sqlPinyinKey(columns.pinyin)}, ${key}) > 0
+    ${alternatives}
     OR ${meaning}
   )`;
 }
@@ -313,72 +331,121 @@ export interface WordListEntry {
   saved: boolean;
 }
 
+/** Words per word-list page. */
+export const WORD_PAGE_SIZE = 60;
+
+export interface WordListPage {
+  /** Words the learner can see, before search and filter. */
+  total: number;
+  /** Words on the learner's saved list that they can see. */
+  savedCount: number;
+  /** Words matching the search and filter (all pages). */
+  matched: number;
+  page: number;
+  pageCount: number;
+  words: WordListEntry[];
+}
+
+interface WordRow {
+  id: string;
+  simplified: string;
+  pinyin: string;
+  meaning: string;
+  verification: string;
+  lessonId: string;
+  lessonTitle: string;
+  lessonDone: boolean;
+  saved: boolean;
+  matched: bigint;
+  total: bigint;
+  savedCount: bigint;
+}
+
 /**
- * Words from lessons the learner can see, in curriculum order, each once. Search uses the same
- * rules as the character library (any character of the word, toneless pinyin, meaning).
+ * Words from lessons the learner can see, in curriculum order (the first visible lesson that
+ * lists the word), each once. Search uses the same rules as the character library (any
+ * character of the word, toneless pinyin, meaning). Search, the Saved filter, ordering and
+ * pagination run in one SQL statement (D-098), so only one page leaves the database. The
+ * visibility joins mirror `LEARNER_VISIBLE_LESSON`; an integration test compares the result with
+ * the old in-memory algorithm.
  */
 export async function getWordList(
   prisma: PrismaClient,
   userId: string,
-  options: { query?: string; savedOnly?: boolean } = {},
-): Promise<{ total: number; savedCount: number; words: WordListEntry[] }> {
-  const rows = await prisma.lessonVocabulary.findMany({
-    where: { lesson: LEARNER_VISIBLE_LESSON },
-    orderBy: [
-      { lesson: { unit: { level: { level: "asc" } } } },
-      { lesson: { unit: { position: "asc" } } },
-      { lesson: { position: "asc" } },
-      { position: "asc" },
-    ],
-    select: {
-      lesson: { select: { id: true, title: true } },
-      vocabulary: {
-        select: { id: true, simplified: true, pinyin: true, meaning: true, verification: true },
-      },
-    },
+  options: { query?: string; savedOnly?: boolean; page?: number; pageSize?: number } = {},
+): Promise<WordListPage> {
+  const pageSize = Math.min(Math.max(Math.trunc(options.pageSize ?? WORD_PAGE_SIZE), 1), 500);
+  const page = Math.max(1, Math.trunc(options.page ?? 1) || 1);
+  const search = searchCondition(options.query ?? "", {
+    hanzi: Prisma.sql`w.simplified`,
+    pinyin: Prisma.sql`w.pinyin`,
+    meaning: Prisma.sql`w.meaning`,
   });
-  const seen = new Set<string>();
-  const unique = rows.filter(
-    (r) => !seen.has(r.vocabulary.id) && (seen.add(r.vocabulary.id), true),
-  );
-  const done = new Set(
-    (
-      await prisma.lessonProgress.findMany({
-        where: {
-          userId,
-          status: { in: ["COMPLETED", "TESTED_OUT"] },
-          lessonId: { in: [...new Set(unique.map((u) => u.lesson.id))] },
-        },
-        select: { lessonId: true },
-      })
-    ).map((p) => p.lessonId),
-  );
-  const savedIds = new Set(
-    (
-      await prisma.savedWord.findMany({
-        where: { userId, vocabularyId: { in: unique.map((u) => u.vocabulary.id) } },
-        select: { vocabularyId: true },
-      })
-    ).map((r) => r.vocabularyId),
-  );
-  const query = options.query ?? "";
-  const words = unique
-    .filter(
-      ({ vocabulary: v }) =>
-        (!options.savedOnly || savedIds.has(v.id)) &&
-        matchesQuery({ hanzi: v.simplified, pinyin: v.pinyin, meaning: v.meaning }, query),
+  const savedFilter = options.savedOnly ? Prisma.sql`w.saved` : Prisma.sql`TRUE`;
+
+  const rows = await prisma.$queryRaw<WordRow[]>`
+    WITH visible AS (
+      SELECT DISTINCT ON (lv."vocabularyId")
+        lv."vocabularyId" AS id, l.id AS "lessonId", l.title AS "lessonTitle",
+        hl.level AS lvl, u.position AS upos, l.position AS lpos, lv.position AS vpos
+      FROM "LessonVocabulary" lv
+      JOIN "Lesson" l ON l.id = lv."lessonId" AND l.status = 'PUBLISHED'
+      JOIN "Unit" u ON u.id = l."unitId"
+      JOIN "HSKLevel" hl ON hl.id = u."levelId"
+      JOIN "Curriculum" cu ON cu.id = hl."curriculumId" AND cu.status = 'PUBLISHED'
+      ORDER BY lv."vocabularyId", hl.level, u.position, l.position, lv.position, l.id
+    ),
+    joined AS (
+      SELECT v.*, vo.simplified, vo.pinyin, vo.meaning, vo.verification::text AS verification,
+        EXISTS (SELECT 1 FROM "LessonProgress" p WHERE p."userId" = ${userId}
+          AND p."lessonId" = v."lessonId" AND p.status IN ('COMPLETED', 'TESTED_OUT')) AS "lessonDone",
+        EXISTS (SELECT 1 FROM "SavedWord" sw WHERE sw."userId" = ${userId}
+          AND sw."vocabularyId" = v.id) AS saved
+      FROM visible v
+      JOIN "Vocabulary" vo ON vo.id = v.id
     )
-    .map<WordListEntry>(({ lesson, vocabulary: v }) => ({
-      id: v.id,
-      simplified: v.simplified,
-      pinyin: v.pinyin,
-      meaning: v.meaning,
-      provisional: v.verification !== "VERIFIED",
-      lesson,
-      lessonDone: done.has(lesson.id),
-      saved: savedIds.has(v.id),
-    }));
-  return { total: unique.length, savedCount: savedIds.size, words };
+    SELECT w.id, w.simplified, w.pinyin, w.meaning, w.verification, w."lessonId", w."lessonTitle",
+      w."lessonDone", w.saved,
+      count(*) OVER () AS matched,
+      (SELECT count(*) FROM visible) AS total,
+      (SELECT count(*) FROM joined j WHERE j.saved) AS "savedCount"
+    FROM joined w
+    WHERE ${search} AND ${savedFilter}
+    ORDER BY w.lvl, w.upos, w.lpos, w.vpos, w."lessonId", w.id
+    LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`;
+
+  // Past the last page (a stale link): show the first page instead of "nothing matches".
+  if (rows.length === 0 && page > 1) return getWordList(prisma, userId, { ...options, page: 1 });
+  const counts = rows[0]
+    ? { total: Number(rows[0].total), savedCount: Number(rows[0].savedCount) }
+    : await countVisibleWords(prisma, userId);
+  const matched = rows[0] ? Number(rows[0].matched) : 0;
+  return {
+    ...counts,
+    matched,
+    page,
+    pageCount: Math.max(1, Math.ceil(matched / pageSize)),
+    words: rows.map((r) => ({
+      id: r.id,
+      simplified: r.simplified,
+      pinyin: r.pinyin,
+      meaning: r.meaning,
+      provisional: r.verification !== "VERIFIED",
+      lesson: { id: r.lessonId, title: r.lessonTitle },
+      lessonDone: r.lessonDone,
+      saved: r.saved,
+    })),
+  };
+}
+
+/** Visible and saved-visible word counts (for an empty result page). */
+async function countVisibleWords(prisma: PrismaClient, userId: string) {
+  const visible = { lessons: { some: { lesson: LEARNER_VISIBLE_LESSON } } };
+  const [total, savedCount] = await Promise.all([
+    prisma.vocabulary.count({ where: visible }),
+    prisma.savedWord.count({ where: { userId, vocabulary: visible } }),
+  ]);
+  return { total, savedCount };
 }
 
 /** Characters in one "needs work" practice round. */

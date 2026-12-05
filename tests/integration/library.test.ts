@@ -365,3 +365,124 @@ describe("character library in SQL (V3 H-b)", () => {
     }
   });
 });
+
+/** The pre-D-098 in-memory word list, kept here as the reference the SQL must agree with. */
+async function wordReference(userId: string, query: string, savedOnly: boolean) {
+  const rows = await prisma.lessonVocabulary.findMany({
+    where: { lesson: LEARNER_VISIBLE_LESSON },
+    orderBy: [
+      { lesson: { unit: { level: { level: "asc" } } } },
+      { lesson: { unit: { position: "asc" } } },
+      { lesson: { position: "asc" } },
+      { position: "asc" },
+      { lessonId: "asc" },
+      { vocabularyId: "asc" },
+    ],
+    select: {
+      lessonId: true,
+      vocabulary: { select: { id: true, simplified: true, pinyin: true, meaning: true } },
+    },
+  });
+  const seen = new Set<string>();
+  const unique = rows.filter(
+    (r) => !seen.has(r.vocabulary.id) && (seen.add(r.vocabulary.id), true),
+  );
+  const saved = new Set(
+    (
+      await prisma.savedWord.findMany({
+        where: { userId, vocabularyId: { in: unique.map((u) => u.vocabulary.id) } },
+        select: { vocabularyId: true },
+      })
+    ).map((s) => s.vocabularyId),
+  );
+  return {
+    total: unique.length,
+    savedCount: saved.size,
+    ids: unique
+      .filter(
+        ({ vocabulary: v }) =>
+          (!savedOnly || saved.has(v.id)) &&
+          matchesQuery({ hanzi: v.simplified, pinyin: v.pinyin, meaning: v.meaning }, query),
+      )
+      .map((r) => ({ id: r.vocabulary.id, lessonId: r.lessonId })),
+  };
+}
+
+describe("word list in SQL (D-098)", () => {
+  it("agrees with the in-memory rules for searches, with and without the Saved filter", async () => {
+    const user = await newUser();
+    const nihao = (await getWordList(prisma, user, { query: "你好", pageSize: 500 })).words.find(
+      (w) => w.simplified === "你好",
+    )!;
+    await prisma.savedWord.create({ data: { userId: user, vocabularyId: nihao.id } });
+    const queries = [
+      "",
+      "ni",
+      "nǐ hǎo",
+      "NI3HAO3",
+      "hao",
+      "o",
+      "hello",
+      "HELLO",
+      "I",
+      "我",
+      "你好",
+      "zz",
+      "%",
+      "_",
+    ];
+    for (const savedOnly of [false, true])
+      for (const q of queries) {
+        const expected = await wordReference(user, q, savedOnly);
+        const actual = await getWordList(prisma, user, { query: q, savedOnly, pageSize: 500 });
+        expect({
+          q,
+          savedOnly,
+          total: actual.total,
+          savedCount: actual.savedCount,
+          words: actual.words.map((w) => ({ id: w.id, lessonId: w.lesson.id })),
+        }).toEqual({
+          q,
+          savedOnly,
+          total: expected.total,
+          savedCount: expected.savedCount,
+          words: expected.ids,
+        });
+        expect(actual.matched).toBe(expected.ids.length);
+      }
+  });
+
+  it("pages through words without gaps or repeats, and a stale page falls back to page 1", async () => {
+    const user = await newUser();
+    const all = await getWordList(prisma, user, { pageSize: 500 });
+    expect(all.matched).toBeGreaterThan(1);
+    const pages = [];
+    for (let page = 1; page <= Math.ceil(all.matched / 2); page++)
+      pages.push(
+        ...(await getWordList(prisma, user, { page, pageSize: 2 })).words.map((w) => w.id),
+      );
+    expect(pages).toEqual(all.words.map((w) => w.id));
+    const stale = await getWordList(prisma, user, { page: 9999, pageSize: 2 });
+    expect(stale.page).toBe(1);
+    expect(stale.words.map((w) => w.id)).toEqual(pages.slice(0, 2));
+  });
+
+  it("hides words of an unpublished curriculum and keeps counts on an empty result", async () => {
+    const user = await newUser();
+    await prisma.curriculum.update({ where: { id: curriculumId }, data: { status: "ARCHIVED" } });
+    try {
+      const expected = await wordReference(user, "", false);
+      const after = await getWordList(prisma, user, { pageSize: 500 });
+      expect(after.words.map((w) => w.id)).toEqual(expected.ids.map((e) => e.id));
+      const none = await getWordList(prisma, user, { query: "zzzz" });
+      expect(none.words).toEqual([]);
+      expect(none.total).toBe(expected.total);
+      expect(none.savedCount).toBe(0);
+    } finally {
+      await prisma.curriculum.update({
+        where: { id: curriculumId },
+        data: { status: "PUBLISHED" },
+      });
+    }
+  });
+});

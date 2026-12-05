@@ -12,10 +12,11 @@ import { getWordList } from "@/features/learning/library";
 import { normalizeQuery } from "@/features/learning/library-rules";
 import { cn } from "@/lib/utilities/cn";
 
-function href(q: string, saved: boolean) {
+function href(q: string, saved: boolean, page = 1) {
   const params = new URLSearchParams();
   if (q) params.set("q", q);
   if (saved) params.set("saved", "1");
+  if (page > 1) params.set("page", String(page));
   const s = params.toString();
   return s ? `/vocabulary?${s}` : "/vocabulary";
 }
@@ -26,16 +27,18 @@ export const metadata: Metadata = { title: "Words" };
 export default async function WordsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; saved?: string }>;
+  searchParams: Promise<{ q?: string; saved?: string; page?: string }>;
 }) {
   const user = await requireUser();
   const params = await searchParams;
   const q = normalizeQuery(params.q);
   const savedOnly = params.saved === "1";
-  const { total, savedCount, words } = await getWordList(prisma, user.id, {
-    query: q,
-    savedOnly,
-  });
+  const requested = Number.parseInt(params.page ?? "1", 10);
+  const { total, savedCount, matched, page, pageCount, words } = await getWordList(
+    prisma,
+    user.id,
+    { query: q, savedOnly, page: Number.isFinite(requested) ? Math.min(requested, 10_000) : 1 },
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -91,7 +94,8 @@ export default async function WordsPage({
       </nav>
 
       <p className="text-muted-foreground text-sm" role="status">
-        {words.length} of {total} word{total === 1 ? "" : "s"}
+        {matched} of {total} word{total === 1 ? "" : "s"}
+        {pageCount > 1 ? ` · page ${page} of ${pageCount}` : ""}
       </p>
 
       {total === 0 ? (
@@ -140,6 +144,27 @@ export default async function WordsPage({
           ))}
         </ul>
       )}
+
+      {pageCount > 1 ? (
+        <nav aria-label="Pages" className="flex items-center justify-between gap-2">
+          {page > 1 ? (
+            <Button asChild variant="secondary" size="sm">
+              <Link href={href(q, savedOnly, page - 1)} rel="prev">
+                Previous
+              </Link>
+            </Button>
+          ) : (
+            <span />
+          )}
+          {page < pageCount ? (
+            <Button asChild variant="secondary" size="sm">
+              <Link href={href(q, savedOnly, page + 1)} rel="next">
+                Next
+              </Link>
+            </Button>
+          ) : null}
+        </nav>
+      ) : null}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Timer } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { unstable_rethrow } from "next/navigation";
 import { startCheckAction } from "@/features/assessment/practice-check-actions";
 import { TIMED_LIMIT_SECONDS } from "@/features/assessment/practice-check-rules";
 
@@ -13,7 +14,15 @@ export function StartCheck() {
   const start = (timed: boolean) =>
     startTransition(async () => {
       setError(undefined);
-      const r = await startCheckAction({ timed });
+      let r: { error?: string } | undefined;
+      try {
+        r = await startCheckAction({ timed });
+      } catch (e) {
+        // The redirect to the new check is navigation, not a failure.
+        unstable_rethrow(e);
+        setError("Couldn't reach HanziQuest. Check your connection and try again.");
+        return;
+      }
       if (r?.error) setError(r.error);
     });
   return (

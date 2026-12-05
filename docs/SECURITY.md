@@ -305,6 +305,24 @@ and suspended accounts get a real 404.
 | Minimisation  | No free text. Ink is not copied. Audit entries carry codes only. The queue shows no learner identifiers. Failure logs hold the error type only. |
 | Deletion      | Disputes are deleted with the learner's account. A reviewer's findings survive their account (reviewer cleared, role kept).                     |
 
+## Incident 2026-12-05: a third-party API key in a pull request
+
+- **What happened:** a local `secrets.env` holding a DashScope (Alibaba Model Studio) API key
+  was in the working folder. It belongs to a different project and is unrelated to HanziQuest.
+  An automated `git add -A` committed it in the first commit of PR #82. The file was removed in
+  the next commit, and the PR was squash-merged, so `main` never contained it. The commit is
+  still reachable through the PR's history.
+- **Response:**
+  - the key no longer works: the provider rejects it (HTTP 401 in every region, checked 2026-12-05);
+  - `*.env` and `secrets.*` are git-ignored;
+  - agents stage files by path, not with `git add -A`.
+- **Scan:** all commits on every branch, tag and PR head, PR and issue text, and recent CI logs.
+  No other secrets were found. The repository has no Actions secrets.
+- **History:** not rewritten. That would need a force-push, which project rules forbid, and it
+  can't remove GitHub's PR refs. Since the key is revoked, the leftover commit is harmless.
+- **Open:** turn on GitHub secret scanning and push protection. That is a repository setting the
+  owner controls.
+
 ## Reporting
 
 Report suspected vulnerabilities privately to the project owner. Don't open a public issue.

@@ -2,6 +2,43 @@
 
 Newest first. Each entry: decision, why, consequences.
 
+## 2026-12-05 — Release-readiness pass after V3
+
+**D-100 · The admin lessons list shows readiness, with the content-quality rule.**
+`lessonReadiness` (`features/curriculum/quality.ts`) is the one pure rule. The content-quality
+report and `/admin/lessons` both use it, and it matches the publish guard in `setLessonStatus`:
+
+- **"Can't publish":** no published exercise.
+- **"Check":** introduces characters but has no free-writing exercise.
+
+The list gains a title search and Published / Drafts / Needs attention filters. It is read-only:
+publishing still goes through `setLessonStatusAction` (permission `curriculum:publish`, audit
+entry), and nothing about authorization changed.
+
+**D-099 · A practice check survives a lost connection; offline, the V3 pages fall back.**
+
+- If submitting or starting a check can't reach the server, the form stays and shows a message:
+  nothing was submitted. Framework navigation (`redirect`, `notFound`) is rethrown with
+  `unstable_rethrow`.
+- Answers in progress are kept in `sessionStorage` per check id. The server already keeps the
+  open check (`getOpenCheck`), so a reload restores both. Storage holds only option indexes the
+  learner chose, never correct answers, and is cleared after a successful submit. Nothing is
+  scored offline.
+- `tests/e2e/offline-v3.spec.ts` checks three things:
+  - Home, Review, Checks, Characters and Words show the offline practice page when offline;
+  - an interrupted check submits once after reconnecting;
+  - writing done offline syncs into the SQL character library and Home.
+
+**D-098 · The word list runs in SQL.** Search, the Saved filter, curriculum ordering
+and pagination (60 per page) are one parameterised statement in `getWordList`.
+
+- It reuses the character library's `searchCondition` (D-093) with word columns. Words have no
+  alternative readings.
+- Visibility joins mirror `LEARNER_VISIBLE_LESSON`.
+- An integration test compares searches, with and without the Saved filter, against the old
+  in-memory algorithm, including paging and an archived curriculum.
+- `/vocabulary` shows "N of M words · page X of Y" with Previous and Next links.
+
 ## 2026-12-05 — HanziQuest V3 (practice checks)
 
 **D-097 · Practice checks are low-stakes, server-scored self-checks, not exams.** `/checks`

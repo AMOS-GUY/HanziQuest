@@ -281,3 +281,34 @@ export async function setAccountStatus(email: string, status: "ACTIVE" | "SUSPEN
     await client.end();
   }
 }
+
+/**
+ * Marks an account's first `count` learner-visible lessons (curriculum order) as tested out,
+ * directly in the e2e database (test setup only). Stands in for finishing them by hand.
+ */
+export async function testOutFirstLessons(email: string, count: number) {
+  const { Client } = await import("pg");
+  await import("dotenv/config");
+  const client = new Client({ connectionString: process.env.DATABASE_URL });
+  await client.connect();
+  try {
+    await client.query(
+      `INSERT INTO "LessonProgress" ("userId", "lessonId", status, "completedAt", "updatedAt")
+       SELECT u.id, l.id, 'TESTED_OUT', now() at time zone 'UTC', now() at time zone 'UTC'
+       FROM "User" u, (
+         SELECT l.id FROM "Lesson" l
+         JOIN "Unit" un ON un.id = l."unitId"
+         JOIN "HSKLevel" hl ON hl.id = un."levelId"
+         JOIN "Curriculum" cu ON cu.id = hl."curriculumId" AND cu.status = 'PUBLISHED'
+         WHERE l.status = 'PUBLISHED'
+         ORDER BY hl.level, un.position, l.position, l.id
+         LIMIT $2
+       ) l
+       WHERE u.email = $1
+       ON CONFLICT DO NOTHING`,
+      [email, count],
+    );
+  } finally {
+    await client.end();
+  }
+}

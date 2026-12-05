@@ -76,5 +76,5 @@ Pronunciation (D-096) plays `Vocabulary.audioUrl` recordings when they exist. Th
 ## 8. Not done in V3 for time
 
 - **Admin (workstream G):** an editor for components, pronunciation metadata, check questions and quest templates. There is nothing to manage until items 1 and 3 land.
-- **Offline (workstream I):** practice checks and Home's plan need the server; offline lessons and sync are unchanged. A deliberate disconnect and reconnect test of the new pages was not done.
-- **The word list** still filters in memory (D-093).
+- **Offline (workstream I):** practice checks and Home's plan need the server; offline lessons and sync are unchanged. _Update (D-099):_ the new pages now have a disconnect and reconnect test, and an interrupted check keeps its answers.
+- **The word list** still filters in memory (D-093). _Update: done in SQL (D-098)._
