@@ -40,6 +40,24 @@ test("a new learner's review page leads to a first lesson (M15-c)", async ({ pag
   expect(overflow).toBeLessThanOrEqual(1);
 });
 
+test("a new learner's progress page shows one next step, not empty stats", async ({
+  page,
+}, info) => {
+  await register(page, "First Progress", uniqueEmail(info.project.name), throwawayPassword());
+  await completeOnboarding(page);
+  await page.goto("/progress");
+  await expect(page.getByRole("heading", { level: 1, name: "Your progress" })).toBeVisible();
+  await expect(page.getByText("Nothing to show yet")).toBeVisible();
+  // History and per-character sections appear only after the first practice.
+  await expect(page.getByRole("heading", { name: "Last 14 days" })).toHaveCount(0);
+  await expect(page.getByText("Total XP")).toHaveCount(0);
+  // Today's goal and the achievements to aim for stay.
+  await expect(page.getByText("Earn XP by writing characters.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Achievements" })).toBeVisible();
+  await page.getByRole("link", { name: "Start a lesson" }).click();
+  await expect(page).toHaveURL(/\/learn$/);
+});
+
 test("a placement that skips nothing says why (M15-c)", async ({ page }, info) => {
   test.skip(!!info.project.use.isMobile, "Runs once");
   await register(page, "Placer", uniqueEmail(info.project.name), throwawayPassword());
