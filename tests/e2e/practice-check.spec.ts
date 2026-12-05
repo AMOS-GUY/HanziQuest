@@ -20,8 +20,9 @@ test("a new learner can find practice checks, which are clearly not an exam", as
   await expect(page.getByRole("button", { name: "Start a check" })).toHaveCount(0);
   await expect(page.getByText("No checks yet.")).toBeVisible();
   // Someone else's (or a made-up) check id is simply not found.
-  const missing = await page.goto("/checks/not-a-real-check");
-  expect(missing?.status()).toBe(404);
+  // (The learner layout streams, so the HTTP status is 200; the not-found page is what counts.)
+  await page.goto("/checks/not-a-real-check");
+  await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
 
   await page.goto("/checks");
   const results = await new AxeBuilder({ page })
