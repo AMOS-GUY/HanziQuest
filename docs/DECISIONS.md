@@ -28,6 +28,22 @@ It awards no XP, changes no mastery or review schedule, and claims no level or c
 
 Like saved words (D-091), checks are the learner's own data and carry no audit entries.
 
+## 2026-12-05 — HanziQuest V3 (pronunciation)
+
+**D-096 · Pronunciation: tone shapes from the pinyin, recordings first, the device voice clearly
+labelled.**
+
+Character and word pages show each syllable's citation-tone contour. The contour comes from the tone marks already in the curriculum, using the standard five-level values 55, 35, 214 and 51, with neutral tone shown as a dot. Each syllable's tone is named for screen readers. A caption says that tones change in connected speech; tone sandhi isn't applied.
+
+"Listen" plays the content's own recording (`Vocabulary.audioUrl`) when there is one, labelled "Recording". Otherwise it uses the device's own Mandarin text-to-speech voice, if the device has one:
+
+- Cantonese voices are excluded, and on-device voices are preferred;
+- it is labelled as a computer voice, not a native-speaker recording, that can get tones wrong.
+
+With neither, nothing is shown, so audio never blocks learning. Nothing plays by itself.
+
+No audio files were added or generated, no external speech service is called, and speech recognition isn't used. Recordings remain a content gap: they need a licensed source and the owner's approval (D-060 rules apply to them as content).
+
 ## 2026-12-05 — HanziQuest V3
 
 **D-093 · The character library runs in SQL.** Search (hanzi, pinyin with or without tones, v
