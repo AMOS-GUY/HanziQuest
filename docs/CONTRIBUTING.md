@@ -40,6 +40,16 @@ are security and data-integrity guards, and changes like that are easy to merge 
   ```
 
 - **One review from someone else, then the owner merges.** Nobody merges their own PR.
+- **Secrets never go in a commit.** Stage files by name (not `git add -A` or `git add .`). Turn on
+  the secret check once per clone:
+
+  ```bash
+  npm run hooks:install
+  ```
+
+  It blocks a commit that stages a key, a `DASHSCOPE_*` value, a Model Studio workspace address,
+  or a file like `.env` or `secrets.env`. CI runs the same check on every commit of a PR, so a
+  secret added and then removed still fails. See SECURITY.md, "Secret guard".
 
 ## 3. Ask before changing these
 
