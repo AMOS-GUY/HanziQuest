@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { DomainError } from "@/features/administration/services";
+import { meaningKey } from "@/features/curriculum/ambiguity";
 
 /**
  * Placement check: two recognition questions per unit (character → meaning, 4 options plus
@@ -73,10 +74,22 @@ export function generateQuestions(
   const questions: PlacementQuestion[] = [];
   for (const unit of units) {
     for (const target of shuffle(unit.characters, rand).slice(0, QUESTIONS_PER_UNIT)) {
-      const distractors = shuffle(
+      // No option may repeat another's meaning (case and spacing ignored): a distractor with the
+      // answer's meaning would also be right, and two equal distractors are confusing (D-105).
+      // The shuffle is the same call on the same list as before, so the random stream (and every
+      // plan without a repeated meaning) is unchanged: grading regenerates plans from the seed.
+      const seen = new Set([meaningKey(target.meaning)]);
+      const distractors: typeof all = [];
+      for (const c of shuffle(
         all.filter((c) => c.id !== target.id && c.meaning !== target.meaning),
         rand,
-      ).slice(0, OPTIONS_PER_QUESTION - 1);
+      )) {
+        if (distractors.length === OPTIONS_PER_QUESTION - 1) break;
+        const key = meaningKey(c.meaning);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        distractors.push(c);
+      }
       const options = shuffle([target, ...distractors], rand);
       questions.push({
         unitId: unit.unitId,

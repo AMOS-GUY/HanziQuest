@@ -2,6 +2,25 @@
 
 Newest first. Each entry: decision, why, consequences.
 
+## 2026-12-06 — Curriculum quality
+
+**D-105 · A recall prompt that two words would answer shows the other field too.**
+When another word of the curriculum has the same pinyin (tones kept), the "pinyin → characters"
+prompt also shows the word's meaning. When another word has the same meaning, the "meaning →
+characters" prompt also shows its pinyin. `features/curriculum/ambiguity.ts` decides it, and
+`buildLessonContent` applies it (importer and admin). Placement options never repeat a meaning.
+
+- **Why:** 他 and 她 are both `tā`. The prompt showed only `tā`, so writing 她 for 他 was graded
+  wrong, and the meaning was behind a hint that turns recall into guided practice.
+- **Consequences:** the extra field is the curriculum's own data, not a hint, so it doesn't
+  downgrade the attempt. Prompts change only for ambiguous words; existing databases get them on
+  the next import or word-list save. Placement shuffles the same list as before and then skips
+  repeated meanings, so every plan without a repeat is unchanged (grading regenerates plans from
+  the assessment id). A placement check started before this change whose plan had a repeated
+  meaning would be graded against the new options for that question; placement checks are
+  short-lived, and the case needs two characters with the same meaning in one level.
+  Audit: `docs/reports/2026-12-06-curriculum-audit.md`.
+
 ## 2026-12-06 — Offline review rounds
 
 **D-104 · A review round is downloaded explicitly, with its session started online.**
