@@ -2,6 +2,28 @@
 
 Newest first. Each entry: decision, why, consequences.
 
+## 2026-12-06 — Dependency and stale-PR cleanup
+
+**D-101 · A repository secret guard covers what GitHub's scanning can't.**
+GitHub has no DashScope / Model Studio pattern, and the 2026-12-05 incident was a file added and
+removed inside one PR. `scripts/check-secrets.mjs` runs in `verify` on every tracked file and on
+every commit of a pull request, and as an opt-in pre-commit hook (`npm run hooks:install`).
+
+- **Why:** push protection only knows supported providers, so a DashScope value passes it. A
+  check on the final tree alone would miss an add-then-remove inside a PR.
+- **Consequences:** a PR that adds any `DASHSCOPE_*` value, a Model Studio workspace endpoint or a
+  common credential format fails the required `verify` check. Findings never print values.
+  Placeholders (`REPLACE_ME`, empty, `${…}`) pass. The rules live in the script; tests build their
+  fake secrets at run time. It complements GitHub's scanning; it doesn't replace revoking a leaked
+  credential.
+- **Correction recorded with it:** the incident's file held a workspace endpoint URL, not an API
+  key, so the earlier "revoked (401)" finding is withdrawn (SECURITY.md).
+
+**D-102 · Dependabot skips TypeScript majors and `@types/node` above the runtime's major.**
+TypeScript 7 is outside typescript-eslint's supported range, and `@types/node` must match Node 24
+(CI, Docker, guides). Both ignores are in `.github/dependabot.yml` with the condition for lifting
+them. `@types/node` moves to 24.x (PR #90).
+
 ## 2026-12-05 — Release-readiness pass after V3
 
 **D-100 · The admin lessons list shows readiness, with the content-quality rule.**
