@@ -2,6 +2,380 @@
 
 Newest first. Each entry: decision, why, consequences.
 
+## 2026-12-05 — Release-readiness pass after V3
+
+**D-100 · The admin lessons list shows readiness, with the content-quality rule.**
+`lessonReadiness` (`features/curriculum/quality.ts`) is the one pure rule. The content-quality
+report and `/admin/lessons` both use it, and it matches the publish guard in `setLessonStatus`:
+
+- **"Can't publish":** no published exercise.
+- **"Check":** introduces characters but has no free-writing exercise.
+
+The list gains a title search and Published / Drafts / Needs attention filters. It is read-only:
+publishing still goes through `setLessonStatusAction` (permission `curriculum:publish`, audit
+entry), and nothing about authorization changed.
+
+**D-099 · A practice check survives a lost connection; offline, the V3 pages fall back.**
+
+- If submitting or starting a check can't reach the server, the form stays and shows a message:
+  nothing was submitted. Framework navigation (`redirect`, `notFound`) is rethrown with
+  `unstable_rethrow`.
+- Answers in progress are kept in `sessionStorage` per check id. The server already keeps the
+  open check (`getOpenCheck`), so a reload restores both. Storage holds only option indexes the
+  learner chose, never correct answers, and is cleared after a successful submit. Nothing is
+  scored offline.
+- `tests/e2e/offline-v3.spec.ts` checks three things:
+  - Home, Review, Checks, Characters and Words show the offline practice page when offline;
+  - an interrupted check submits once after reconnecting;
+  - writing done offline syncs into the SQL character library and Home.
+
+**D-098 · The word list runs in SQL.** Search, the Saved filter, curriculum ordering
+and pagination (60 per page) are one parameterised statement in `getWordList`.
+
+- It reuses the character library's `searchCondition` (D-093) with word columns. Words have no
+  alternative readings.
+- Visibility joins mirror `LEARNER_VISIBLE_LESSON`.
+- An integration test compares searches, with and without the Saved filter, against the old
+  in-memory algorithm, including paging and an archived curriculum.
+- `/vocabulary` shows "N of M words · page X of Y" with Previous and Next links.
+
+## 2026-12-05 — HanziQuest V3 (practice checks)
+
+**D-097 · Practice checks are low-stakes, server-scored self-checks, not exams.** `/checks`
+(`features/assessment/practice-check.ts`) asks 10 multiple-choice questions on characters from
+lessons the learner has completed or tested out of:
+
+- a character's meaning;
+- its pinyin;
+- the character for a meaning;
+- its tone (one-syllable readings only, from the tone marks).
+
+There is an untimed mode and a timed mode (2 minutes).
+
+How it is scored:
+
+- **Server-side.** Questions, options and answers are chosen with a CSPRNG and stored in the new learner-owned table `PracticeCheck` (expand-only migration `20261205134919_practice_checks`, cascades with the account).
+- **No answers in the browser.** It receives prompts and option texts only. Answers are revealed after submission.
+- **Scored once.** Submission is a conditional single update.
+- **Owner only.** Another learner's id gives not_found.
+- **Server clock only.** A late timed submission is still scored, and marked over time.
+- **No ambiguous questions.** Distractors never share the answer's displayed text, and "which character means X" never offers a second character with the same meaning.
+
+It awards no XP, changes no mastery or review schedule, and claims no level or certificate. The page says it isn't an HSK or mock exam and that the content is provisional. D-060 still blocks HSK tags and mock exams.
+
+Like saved words (D-091), checks are the learner's own data and carry no audit entries.
+
+## 2026-12-05 — HanziQuest V3 (pronunciation)
+
+**D-096 · Pronunciation: tone shapes from the pinyin, recordings first, the device voice clearly
+labelled.**
+
+Character and word pages show each syllable's citation-tone contour. The contour comes from the tone marks already in the curriculum, using the standard five-level values 55, 35, 214 and 51, with neutral tone shown as a dot. Each syllable's tone is named for screen readers. A caption says that tones change in connected speech; tone sandhi isn't applied.
+
+"Listen" plays the content's own recording (`Vocabulary.audioUrl`) when there is one, labelled "Recording". Otherwise it uses the device's own Mandarin text-to-speech voice, if the device has one:
+
+- Cantonese voices are excluded, and on-device voices are preferred;
+- it is labelled as a computer voice, not a native-speaker recording, that can get tones wrong.
+
+With neither, nothing is shown, so audio never blocks learning. Nothing plays by itself.
+
+No audio files were added or generated, no external speech service is called, and speech recognition isn't used. Recordings remain a content gap: they need a licensed source and the owner's approval (D-060 rules apply to them as content).
+
+## 2026-12-05 — HanziQuest V3 (Home plan and challenges)
+
+**D-095 · Today's plan and weekly challenges are deterministic and reward-free.** Home shows
+"Today's plan" (`features/learning/plan.ts`):
+
+- due reviews first;
+- then the next lesson;
+- extra practice for characters that need work;
+- the daily XP goal.
+
+Steps are ticked from today's own records: a review done, a lesson finished, the goal met. Steps that don't apply are left out.
+
+"This week" shows three challenges that reset on Monday in the learner's time zone:
+
+- write from memory on 3 days;
+- remember 15 distinct characters in reviews;
+- finish 2 lessons.
+
+The owner hasn't approved new XP sources (V3 brief), so challenges have no reward. `CHALLENGE_REWARDS` is `{ active: false, xp: 0 }`, nothing reads it, and tests pin that computing challenges awards nothing. Activating rewards needs an owner decision and a server-side award path with its own anti-abuse review.
+
+No new data is collected, and no durations are shown, because device time is untrusted. Engineering choice within the V3 brief.
+
+## 2026-12-05 — HanziQuest V3 (review)
+
+**D-094 · Review rounds put the most at-risk characters first; intervals don't change.**
+`features/review/priority.ts` ranks due reviews by:
+
+- lateness relative to the interval (capped at 3);
+- weak recall (1 − success rate);
+- repeated mistakes (3 or more lapses, +0.5);
+- a technique fault on the last recall (+0.25).
+
+Ties go to the earlier due time, then the character id. `getDueReviews` scans up to 500 due schedules and takes the first round from that ranking.
+
+The review page now shows:
+
+- due now and over a day late;
+- a review streak (days in a row with a review, which survives until the day ends);
+- reviews and remembered share over 30 days;
+- one deterministic suggestion;
+- the characters forgotten repeatedly, linked to guided practice.
+
+The round summary lists the characters missed in that round.
+
+Why not change intervals or ease: mastery and schedules are replayed from every attempt (D-020). A new formula would silently move every learner's existing schedule and mastery level on their next attempt, and change the pinned measurement findings. That needs retention evidence from real use and the owner's agreement. Ordering changes none of it: no schedule, mastery or XP value changes, and offline sync is unaffected because the queue is never stored. Engineering choice within the V3 brief.
+
+## 2026-12-05 — HanziQuest V3
+
+**D-093 · The character library runs in SQL.** Search (hanzi, pinyin with or without tones, v
+for ü, meaning), status filters, curriculum ordering and pagination (60 per page) are one
+parameterised statement in `features/learning/library.ts`. Tone folding is a `translate()` over
+a fixed list of tone-marked vowels, the SQL twin of `pinyinKey`; search terms are bound
+parameters compared with `strpos`, so `%` and `_` are literal. The visibility joins mirror
+`LEARNER_VISIBLE_LESSON`, and an integration test compares every filter and a range of searches
+with the old in-memory algorithm (kept in the test as the reference), including an archived
+curriculum. Existing indexes cover the joins (`LessonCharacter.characterId`, the mastery and
+schedule keys); substring search scans the visible characters, which is cheap at thousands of
+rows. A trigram index would need the `pg_trgm` extension and is deferred until the curriculum is
+that large. The word list still filters in memory.
+
+**D-092 · Every integration run starts from a fresh test database.** `tests/integration/
+global-setup.ts` drops and recreates the test database (`WITH (FORCE)`) before `migrate deploy`.
+It refuses anything that isn't on localhost, whose name lacks "test", or isn't a plain
+identifier. Why: capped, oldest-first queries (the dispute queue) and whole-table analyses (the
+handwriting lab) failed on a local database that had accumulated data from earlier runs. Tests
+still isolate themselves inside a run with unique identifiers. Consequence: never point
+`TEST_DATABASE_URL` at a database whose data you want to keep.
+
+## 2026-12-05 — Product expansion sprint
+
+**D-091 · Saved words are learner-owned bookmarks, without audit entries.** New table
+`SavedWord` (expand-only migration `20261205095010_saved_words`, primary key
+`(userId, vocabularyId)`, cascades with the account and the word). Saving needs the word to be in
+a lesson the learner can see; unsaving is always allowed. Both are single idempotent statements,
+rate-limited with the learning limiter, capped at 2,000 per learner
+(`features/learning/saved-words.ts`). Why no audit entry: like attempts, a bookmark is the
+learner's own data with no effect on anyone else, grading, XP or progress; the audit rule covers
+staff and protected mutations, and auditing every toggle would flood the log. Words whose lesson
+is later hidden stay saved but drop off the list. Not exported anywhere and not in analytics.
+
+**D-090 · "Needs work" is a read-only rule over the replayed mastery record.** The character
+library, Home suggestions and the character page call a character "needs work" when the learner
+has written it from memory at least once and either recalls it less than 60 % of the time or
+their latest judged recall had a stroke order or direction fault. Mastered characters never
+need work, and characters never written from memory are "new", not weak
+(`features/learning/library-rules.ts`). Why: the sprint asks for weak-character
+recommendations without a competing scheduler. Consequences: suggestions link to the existing
+character practice; nothing reorders or changes the review schedule, XP or mastery, and the
+threshold is a display choice that can change without a migration or replay. Engineering
+choice within the sprint brief, not an owner decision; open to change after pilot feedback.
+
+## 2026-12-03 — M20 staging pilot
+
+**D-089 · Staff reset links are on for the staging pilot, and only there.** The owner asked on
+2026-12-04 for a secure, owner-assisted way to recover a pilot tester's account that doesn't
+use another slot. A new account can't be the answer: it would use the second of the two
+lifetime slots (D-088). The D-045/D-047 staff-issued reset link already meets the brief, so
+nothing new is built:
+
+- `render.staging.yaml` sets `PASSWORD_RESET_LINKS=on`. `render.yaml` (production) is
+  unchanged, so production keeps them off until the owner approves the procedure for it.
+- The `docs/SECURITY.md` procedure applies, and is approved for the staging pilot only. On
+  staging the only staff account is the owner's Super Admin, so the owner issues every link.
+- The link resets the existing account: no invite, no registration, no ledger row. Tested in
+  `tests/integration/d088-pilot.test.ts`; the staging acceptance suite runs the whole flow with
+  a synthetic learner.
+- The tester registers with an email address they read, so the owner can verify the request
+  by a reply from that address and send the link there.
+- Accepted limitation (unchanged from D-047): whoever creates a link could use it. The audit
+  log records both creation and use.
+
+**D-088 · The D-086 pilot is enforced in code (owner decisions D1, D2, D3).** Decided by the
+owner on 2026-12-04, after the D-087 gap review. Implemented in the PR that adds this entry.
+Technical controls only: the legal review items of D-087 stay open, and `LEGAL_VERSION` is
+unchanged.
+
+- **Invite purposes** (`BetaInvite.purpose`, expand-only migration):
+  - **`SYNTHETIC`:** may be multi-use; registration needs an `@example.test` email (D-056). Never
+    uses a pilot slot. The staging acceptance suite uses one.
+  - **`PILOT_TESTER`:** single-use, expires in 1-7 days, Learner only, and takes one lifetime
+    pilot slot when redeemed.
+  - **`GENERAL`:** the existing D-041 behaviour and the default for existing invites. Refused on
+    staging, at creation and at registration. Production refuses `PILOT_TESTER`.
+- **Lifetime limit of two testers (D1)** (`features/invites/pilot-capacity.ts`):
+  - **Counted** in `PilotTesterRegistration`, a ledger written in the registration transaction
+    with no link to the User. Deleting an account never frees its slot; replacing a tester needs
+    separate owner approval.
+  - **Reserved:** unused, unrevoked, unexpired pilot invites. Expired or revoked unused invites
+    release their reservation.
+  - **Creation** needs registered + reserved < 2; **redemption** re-checks registered < 2 inside
+    the registration transaction. Both take one PostgreSQL advisory lock, so concurrent requests
+    are serialised. A failed registration rolls back and uses nothing. Synthetic accounts never
+    count.
+- **Pilot testers stay `LEARNER` only.** `setUserRole` (the server boundary) and the seed refuse
+  any staff role for an account registered with a pilot invite. Pilot close finds testers by that
+  registration history, not by their current roles.
+- **Registration.** `registerUser` itself requires the age (16+) and terms confirmations, for
+  every caller. On staging an invite is always required, whatever `REGISTRATION_MODE` says.
+- **Feedback deletion (D2).** New permission `feedback:delete`, held by `SUPER_ADMIN` only.
+  - **There is no `ADMIN` role** in this codebase, so no other role holds it. SUPPORT, MODERATOR
+    and CURRICULUM_EDITOR keep triage (`feedback:manage`) only. The owner confirmed this on
+    2026-12-04: Super Admin is the only deletion authority and no new role is added.
+  - One item, or every item an account sent, with a fixed reason (`DATA_SUBJECT_REQUEST`,
+    `CONTAINS_PERSONAL_DATA`). Checked in the action and the service.
+  - Each deleted item gets a `feedback.delete` audit entry with its kind, status, date, the
+    reason and the scope. Never the message, page, browser or staff note.
+- **Retention (D3).** The automatic D-087 job runs on staging only. It never runs on production,
+  even when called directly; `ops:prune --approved` refuses a production database. Production
+  retention needs a separate owner decision.
+- **Staging operations.**
+  - `npm run staging:ops:pilot-close` reads the direct URL from `.env.staging.local`, like the
+    other staging scripts. It is a dry run unless `--apply` is given, and refuses any database
+    not marked `staging` (production, unmarked or unknown).
+  - `staging:db:inspect` stays read-only and also counts audit records and feedback older than
+    90 days, expired rate-limit records, and the pilot slots.
+- **No external error reporting on staging.** Staging refuses to start with `SENTRY_DSN` set
+  (the value is never printed), and the reporter never sends from staging.
+- **Unchanged:** D-056 to D-087, the minimum age, retention periods, legal wording, operator,
+  contact and research exclusion. Gate 8 still applies. Nothing was deployed.
+
+**D-087 · Pilot privacy notice, minimum age 16, and the approved retention schedule (owner
+decisions O-3, O-4, O-5).** Decided by the owner on 2026-12-03 for the D-086 pilot. Implemented
+in the PR that adds this entry; `LEGAL_VERSION` is bumped only after the owner reviews the
+documents and the implementation together.
+
+- **Operator and contact.** The operator and the privacy and security contact are in
+  `features/legal/operator.ts`. They're shown on the privacy notice, terms and beta guide.
+- **Minimum age 16 (O-4).**
+  - **Registration:** requires "I confirm that I am at least 16". The sign-up action enforces it
+    on the server (`registrationConfirmationErrors`), not only the browser.
+  - **Recorded:** `Profile.ageConfirmedAt` and `ageConfirmedMinimum`.
+  - **Self-declaration only:** no date of birth is collected.
+  - **Undecided:** whether 16- and 17-year-olds need more safeguards depends on the jurisdiction.
+    It's open for the owner, and registration of external testers waits for it.
+- **Handwriting research is excluded from the pilot.**
+  - **Writing is learning data only:** grading, progress, reviews and disputes.
+  - **No research:** no lab recruitment, samples or research consent, and no replay or tuning of
+    the checker on pilot data.
+  - **Unchanged:** the M12 lab code and its historical data. The lab stays staff-only.
+- **Retention (O-5), `APPROVED_RETENTION`:**
+  - **Audit records and feedback: 90 days.** Deleted automatically, after start-up and daily
+    (`retention-job.ts`), only in a hosted deployment whose database is ready for it.
+  - **Pilot accounts and their learning data:** deleted within 30 days after the recorded pilot
+    end (`npm run ops:pilot-close`).
+  - **Encrypted backups: 30 days** (artifact retention).
+  - **Expired rate-limit records:** deleted automatically. The shared store now keeps an HMAC of
+    each key, never an email or IP address.
+- **Account deletion is described as it really works.**
+  - **Learning data** is deleted at once.
+  - **Audit records** keep the account id, IP and user agent, unlinked, until they're 90 days old.
+  - **Feedback** stays unlinked until it's 90 days old.
+  - **Backups** keep the account until they expire.
+
+  No retention exception was added.
+
+- **Unchanged:** D-056 and D-086, including the two-tester limit, invite-only registration and
+  `LEARNER` only. Gate 8 still applies.
+
+**D-086 · A two-tester staging pilot is allowed, with conditions (owner decision O-15).**
+Approved with conditions by the owner on 2026-12-03. It's a narrow exception to D-056, which
+otherwise stands: staging stays synthetic apart from this pilot. The plan is
+`docs/m20/M20-tester-access-plan.md`.
+
+- **Who:** at most two explicitly authorized external testers.
+- **Access:** invite-only, with single-use codes that expire in 1–7 days.
+- **Role:** `LEARNER` only. No admin or staff role.
+- **Before registration:** a minimum privacy notice and testing terms are presented.
+- **Age:** a minimum age is set explicitly.
+- **Retention:** a retention and deletion policy is documented and implemented.
+- **Data:** only what testing needs. No real payments, and no unnecessary sensitive personal data.
+- **Review:** the pilot is reviewed before any expansion beyond two testers.
+
+**Scope.** This doesn't authorize public registration, a general beta, production access, or
+unrestricted collection of real-user data.
+
+**Consequences.**
+
+- **Testers stay blocked** until the prerequisites are met: privacy notice and terms (O-3), minimum
+  age (O-4), retention (O-5), and the staging protections and provisioning.
+- **Not authorized by this decision:** no deployment. Gate 8 still needs separate explicit
+  authorization.
+- **What exists today:**
+  - draft privacy and terms pages (`LEGAL_VERSION = "2026-11-beta-draft-1"`);
+  - registration requires accepting the terms;
+  - the privacy page still has a placeholder for the minimum age;
+  - `ops:prune` exists, but no retention periods are chosen or scheduled.
+
+## 2026-11-28 — M18 progression integrity
+
+**D-085 · Progression comes only from reached content, at a validated time, in a fitting session.**
+Approved by the owner on 2026-11-28, after the M17 audit (`docs/m17/`). Implemented in M18
+(`docs/m18/`), in `features/exercises/attempt-context.ts`, which every attempt passes through.
+
+- **F-01, preview practice (Option B).**
+  - Learners may look at, watch and practise characters from lessons they haven't reached. They
+    get full handwriting feedback.
+  - Such an attempt is stored with `countsForProgress = false` and has no other effect: no XP,
+    mastery, schedule, daily activity, goal, streak, achievement, completion or unlock. It
+    writes no character results, so it is never credited later.
+  - An attempt counts when a reached, visible lesson contains the exercise, or when every
+    character it asks for is taught in some reached, visible lesson. That makes shared
+    characters count wherever they are reached.
+  - The server decides. Client flags are ignored.
+- **F-02, time.**
+  - Online attempts take the server's time. The client's claim is kept in `clientOccurredAt`
+    for diagnostics, and a wrong browser clock is never a reason to refuse.
+  - Offline attempts keep the device's time only from the server-recorded start of offline
+    access: the session's start, or the device's first download of the lesson
+    (`firstDownloadedAt`, never moved by re-downloads), minus 5 minutes of skew. Earlier is
+    refused, the future is clamped to now, and the 30-day limit stays. With no record, the
+    server's time is used.
+  - Mastery replay, schedules, streaks, caps and goals use only this validated time.
+- **F-06, session context.**
+  - A named session must be the learner's and not finished.
+  - A lesson session must contain the exercise.
+  - A review session only takes free writing of characters the learner is reviewing (a
+    schedule or a placement check).
+  - An optional `lessonId` must match.
+  - Completion, including offline re-attachment, counts only the lesson's own counted attempts.
+- **Unchanged:** XP values and caps, mastery and SRS rules, completion requirements, unlocking,
+  streak rules and placement.
+- **Not rewritten:** progress earned before M18 through locked practice or backdating.
+- **Residual risk:** within a legitimate offline window, the device clock is still trusted (see
+  `docs/m18/M18-security-review.md`).
+
+## 2026-11-21 — Learning integrity
+
+**D-084 · A lesson with no published exercises can't be completed or published.** Authorized
+by the owner on 2026-11-21.
+
+- **The defect (reproduced):** with no published exercises, both completion guards passed
+  vacuously (0 exercises remaining; 0 of 0 genuinely attempted). Two authenticated requests
+  marked such a lesson COMPLETED with no attempt. The learner got 50 XP (lesson 20, first-lesson
+  achievement 20, daily goal 10), and the next lesson unlocked. The offline sync path did the
+  same. The UI never offered it, and the quality check already reported such a lesson as an
+  error.
+- **Completion:**
+  - `completeLessonSession` refuses (`conflict`) when the lesson has no published exercises.
+    It's the one function behind the API route and offline sync, where the event is rejected
+    and not retried.
+  - A session completed before the fix stays idempotent and grants nothing more.
+  - Completions already granted are left alone: changing them would be a separate data
+    decision.
+- **Publishing:**
+  - `setLessonStatus(…, "PUBLISHED")` needs at least one published exercise. This follows the
+    quality check's error rule, and the existing rule that publishing a curriculum needs a
+    published lesson.
+  - Unpublishing is always allowed.
+  - Unpublishing exercises can still empty a published lesson, but the completion guard covers
+    that case.
+- **Unchanged:** XP amounts, reward rules, mastery, streaks, review scheduling, placement
+  (`TESTED_OUT` grants no XP) and the importer.
+- **Tests:** `tests/integration/empty-lesson.test.ts`. Five of its seven tests fail without the
+  fix.
+
 ## 2026-11-20 — M13 protocol statistical review
 
 **D-083 · The M13 sample-size proposal is withdrawn and replaced by power-based requirements.**

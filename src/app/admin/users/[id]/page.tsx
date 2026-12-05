@@ -12,6 +12,11 @@ import { AdminForm } from "@/components/admin/admin-form";
 import { setUserStatusAction } from "@/features/account/actions";
 import { RESET_TTL_HOURS, resetLinksEnabled } from "@/features/account/password-reset";
 import { PasswordResetLink } from "./password-reset";
+import { deleteAccountFeedbackAction } from "@/features/feedback/actions";
+import {
+  FEEDBACK_DELETION_REASON_LABEL,
+  FEEDBACK_DELETION_REASONS,
+} from "@/features/feedback/feedback";
 
 export const metadata = { title: "User" };
 
@@ -44,7 +49,8 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
         },
       },
       roles: { select: { role: { select: { key: true } } } },
-      _count: { select: { attempts: true } },
+      invite: { select: { purpose: true } },
+      _count: { select: { attempts: true, feedback: true } },
     },
   });
   if (!user) notFound();
@@ -52,6 +58,8 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
   const roles = user.roles.map((r) => r.role.key);
   const canManage = viewer.permissions.has("users:manage-roles");
   const viewerIsSuper = viewer.roles.includes("SUPER_ADMIN");
+  // D-088: pilot testers stay Learner only. The server refuses it anyway (setUserRole).
+  const pilotTester = user.invite?.purpose === "PILOT_TESTER";
 
   return (
     <div className="flex max-w-2xl flex-col gap-4">
@@ -76,6 +84,16 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
           <dd>{user.profile?.timezone ?? "—"}</dd>
           <dt className="text-muted-foreground font-bold">Exercise attempts</dt>
           <dd>{user._count.attempts}</dd>
+          <dt className="text-muted-foreground font-bold">Feedback sent</dt>
+          <dd>{user._count.feedback}</dd>
+          {pilotTester ? (
+            <>
+              <dt className="text-muted-foreground font-bold">Pilot</dt>
+              <dd>
+                <Badge>Pilot tester (Learner only)</Badge>
+              </dd>
+            </>
+          ) : null}
         </dl>
       </Card>
       {viewer.permissions.has("users:moderate") && viewer.id !== user.id ? (
@@ -125,6 +143,35 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
           )}
         </Card>
       ) : null}
+      {/* Stays mounted at 0 items so the confirmation survives the refresh. */}
+      {viewer.permissions.has("feedback:delete") ? (
+        <Card>
+          <CardTitle className="mb-1">Delete this account&apos;s feedback</CardTitle>
+          <p className="text-muted-foreground mb-4 text-sm">
+            Deletes all {user._count.feedback} feedback item
+            {user._count.feedback === 1 ? "" : "s"} this account sent, before the 90-day retention
+            ends. It can&apos;t be undone. The audit log records the reason, never the messages
+            (docs/m20/M20-pilot-enforcement.md).
+          </p>
+          <AdminForm
+            action={deleteAccountFeedbackAction.bind(null, user.id)}
+            submitLabel="Delete feedback"
+            pendingLabel="Deleting…"
+            submitVariant="danger"
+            fields={[
+              {
+                name: "reason",
+                label: "Reason",
+                type: "select",
+                options: FEEDBACK_DELETION_REASONS.map((r) => ({
+                  value: r,
+                  label: FEEDBACK_DELETION_REASON_LABEL[r],
+                })),
+              },
+            ]}
+          />
+        </Card>
+      ) : null}
       <Card>
         <CardTitle className="mb-3">Roles</CardTitle>
         {canManage ? (
@@ -135,7 +182,8 @@ export default async function AdminUserPage({ params }: { params: Promise<{ id: 
               name: ROLE_DEFINITIONS[key].name,
               description: ROLE_DEFINITIONS[key].description,
               granted: roles.includes(key),
-              locked: key === "SUPER_ADMIN" && !viewerIsSuper,
+              locked:
+                (key === "SUPER_ADMIN" && !viewerIsSuper) || (pilotTester && !roles.includes(key)),
             }))}
           />
         ) : (

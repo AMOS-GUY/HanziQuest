@@ -5,7 +5,14 @@
  * (`RateLimitBucket`, shared by every instance). Production uses PostgreSQL unless
  * RATE_LIMIT_STORE=memory. If the database is unreachable the memory store takes over, so
  * limits still apply per instance rather than not at all. See docs/SECURITY.md.
+ *
+ * Privacy (D-087): keys can contain an email address or an IP address, so the shared store
+ * keeps only a keyed hash of each key (HMAC-SHA-256 with AUTH_SECRET), never the key itself.
+ * Expired buckets are deleted automatically, at most every few minutes per instance, and by
+ * `npm run ops:prune`.
  */
+import { createHmac } from "node:crypto";
+
 export interface RateLimitResult {
   allowed: boolean;
   remaining: number;
@@ -62,7 +69,26 @@ function storeKind(): Store {
   return process.env.NODE_ENV === "production" ? "postgres" : "memory";
 }
 
-async function consumePostgres(key: string, limit: number, windowMs: number) {
+/** What the shared store keeps for a key: a keyed hash, never the email or IP itself. */
+export function storedBucketKey(key: string, secret = process.env.AUTH_SECRET ?? "") {
+  const [name] = key.split(":", 1);
+  const digest = createHmac("sha256", `hanziquest-rate-limit:${secret}`).update(key).digest("hex");
+  return `${name}:${digest}`;
+}
+
+/** Minimum time between automatic deletions of expired buckets in one instance. */
+export const BUCKET_CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
+let lastBucketCleanup = 0;
+
+/** Whether this call should delete expired buckets (at most once per interval per instance). */
+export function bucketCleanupDue(nowMs: number) {
+  if (nowMs - lastBucketCleanup < BUCKET_CLEANUP_INTERVAL_MS) return false;
+  lastBucketCleanup = nowMs;
+  return true;
+}
+
+async function consumePostgres(rawKey: string, limit: number, windowMs: number) {
+  const key = storedBucketKey(rawKey);
   // Imported lazily so unit tests of the memory limiter don't need a database.
   const { prisma } = await import("@/lib/database/prisma");
   // Times come from the app, never the database's now(): the column is a UTC timestamp without
@@ -75,8 +101,8 @@ async function consumePostgres(key: string, limit: number, windowMs: number) {
       "count" = CASE WHEN "RateLimitBucket"."resetAt" <= ${now} THEN 1 ELSE "RateLimitBucket"."count" + 1 END,
       "resetAt" = CASE WHEN "RateLimitBucket"."resetAt" <= ${now} THEN EXCLUDED."resetAt" ELSE "RateLimitBucket"."resetAt" END
     RETURNING "count", "resetAt"`;
-  if (Math.random() < 0.01) {
-    void prisma.$executeRaw`DELETE FROM "RateLimitBucket" WHERE "resetAt" < ${new Date(now.getTime() - 3_600_000)}`.catch(
+  if (bucketCleanupDue(now.getTime())) {
+    void prisma.$executeRaw`DELETE FROM "RateLimitBucket" WHERE "resetAt" <= ${now}`.catch(
       () => undefined,
     );
   }
@@ -118,7 +144,7 @@ export function createLimit(name: string, limit: number, windowMs: number): Limi
       if (storeKind() === "postgres") {
         const { prisma } = await import("@/lib/database/prisma");
         await prisma.rateLimitBucket
-          .deleteMany({ where: { key: `${name}:${key}` } })
+          .deleteMany({ where: { key: storedBucketKey(`${name}:${key}`) } })
           .catch(() => undefined);
       }
     },

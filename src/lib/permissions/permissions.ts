@@ -15,6 +15,11 @@ export const PERMISSIONS = [
   /** Review learners' handwriting disputes (M13, D-081). Never changes grading or progress. */
   "handwriting:review-disputes",
   "feedback:manage",
+  /**
+   * Delete feedback, one item or all of an account's (D-088). Super Admin only: there is no
+   * ADMIN role, and SUPPORT, MODERATOR and CURRICULUM_EDITOR keep triage only.
+   */
+  "feedback:delete",
   "invites:manage",
   "users:read",
   "users:moderate",

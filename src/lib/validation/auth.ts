@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AGE_CONFIRMATION_MESSAGE } from "@/features/legal/age";
 
 export const emailSchema = z
   .string()
@@ -29,16 +30,37 @@ export const registerSchema = z.object({
   displayName: displayNameSchema,
   email: emailSchema,
   password: passwordSchema,
-  /** Recorded with the terms version when true. Required by the sign-up form and action. */
+  /** Must be true: registerUser refuses without it (D-088). */
   acceptTerms: z.boolean().optional(),
+  /** Must be true: registerUser refuses without it (O-4, D-088). */
+  confirmAge: z.boolean().optional(),
   /** Required when registration is invite-only (REGISTRATION_MODE=invite). */
   inviteCode: z.string().trim().max(40).optional(),
 });
 
-/** What the public sign-up form and action require: the beta terms must be accepted. */
+/**
+ * What every registration requires (D-088, enforced in registerUser): the minimum age is
+ * confirmed and the beta terms are accepted.
+ */
 export const registerFormSchema = registerSchema.extend({
+  confirmAge: z.literal(true, AGE_CONFIRMATION_MESSAGE),
   acceptTerms: z.literal(true, "Please accept the beta terms and privacy notice"),
 });
+
+/**
+ * Server-side check of what a person must confirm to register (age and terms). Returns field
+ * errors, or null when both are confirmed. Used by the sign-up action, never only the browser.
+ */
+export function registrationConfirmationErrors(input: unknown) {
+  const parsed = registerFormSchema.pick({ confirmAge: true, acceptTerms: true }).safeParse(input);
+  if (parsed.success) return null;
+  const fieldErrors: Record<string, string[]> = {};
+  for (const issue of parsed.error.issues) {
+    const key = String(issue.path[0] ?? "form");
+    (fieldErrors[key] ??= []).push(issue.message);
+  }
+  return fieldErrors;
+}
 export type RegisterFormInput = z.infer<typeof registerFormSchema>;
 
 export type LoginInput = z.infer<typeof loginSchema>;

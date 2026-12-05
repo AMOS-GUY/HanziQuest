@@ -25,8 +25,7 @@ import {
 } from "@/features/exercises/client-api";
 import { enqueue } from "@/features/offline/client/sync";
 import { cn } from "@/lib/utilities/cn";
-
-type SaveState = "saving" | "saved" | "queued" | "failed";
+import { PREVIEW_PRACTICE_NOTICE, saveStatusText, type SaveState } from "./save-status";
 
 export type PracticeMode =
   | { kind: "lesson"; lessonId: string }
@@ -139,6 +138,8 @@ export function PracticeRunner({
     queued: boolean;
   }>();
   const [xpByEvent, setXpByEvent] = useState<Record<string, number>>({});
+  /** Attempts the server stored as preview practice (not reached yet, D-085). */
+  const [previewEvents, setPreviewEvents] = useState<Record<string, true>>({});
   const [celebrations, setCelebrations] = useState<string[]>([]);
   const [finishing, setFinishing] = useState(false);
   const [finishError, setFinishError] = useState<string>();
@@ -199,6 +200,7 @@ export function PracticeRunner({
         const response = await withRetry(() => learningApi.submitAttempt(body), 2);
         setSaves((s) => ({ ...s, [eventId]: "saved" }));
         setXpByEvent((x) => ({ ...x, [eventId]: response.xpAwarded }));
+        if (response.counted === false) setPreviewEvents((p) => ({ ...p, [eventId]: true }));
         celebrate(response.progress);
         savedExercises.current.add(exerciseId);
         // The server re-evaluates handwriting; its result is authoritative.
@@ -360,6 +362,14 @@ export function PracticeRunner({
     const values = Object.values(results);
     const count = (b: string) => values.filter((v) => v === b).length;
     const xpEarned = Object.values(xpByEvent).reduce((t, v) => t + v, 0);
+    // Characters missed this round (V3 A session summary), once each, in round order.
+    const missed = [
+      ...new Set(
+        exercises
+          .filter((e) => results[e.id] === "NEEDS_IMPROVEMENT" || results[e.id] === "TRY_AGAIN")
+          .flatMap((e) => e.characters),
+      ),
+    ];
     return (
       <div className="mx-auto flex max-w-md flex-col gap-5 py-10 text-center">
         <h1 className="text-3xl font-black">
@@ -370,6 +380,9 @@ export function PracticeRunner({
               : "Practice complete!"}
         </h1>
         {xpEarned > 0 ? <p className="text-primary text-xl font-black">+{xpEarned} XP</p> : null}
+        {Object.keys(previewEvents).length > 0 ? (
+          <p className="text-muted-foreground text-sm font-semibold">{PREVIEW_PRACTICE_NOTICE}</p>
+        ) : null}
         {celebrations.length ? (
           <ul className="flex flex-col gap-1" aria-label="Rewards">
             {celebrations.map((c) => (
@@ -400,6 +413,30 @@ export function PracticeRunner({
             ),
           )}
         </Card>
+        {missed.length > 0 ? (
+          <div className="flex flex-col gap-2 text-left">
+            <p className="font-bold">Worth another look</p>
+            <ul className="flex flex-wrap gap-2" aria-label="Characters missed this round">
+              {missed.map((hanzi) => (
+                <li key={hanzi}>
+                  <Link
+                    href={`/characters/${encodeURIComponent(hanzi)}`}
+                    className="border-border bg-surface hover:bg-surface-muted flex min-h-11 min-w-11 items-center justify-center rounded-2xl border-2 px-3"
+                  >
+                    <span lang="zh" className="hanzi text-2xl">
+                      {hanzi}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <p className="text-muted-foreground text-sm">
+              {mode.kind === "review"
+                ? "Characters you miss come back for review soon."
+                : "Open one to see its strokes and your history."}
+            </p>
+          </div>
+        ) : null}
         {completion?.nextLessonId ? (
           <Button asChild size="lg">
             <Link href={`/learn/${completion.nextLessonId}`}>Next lesson</Link>
@@ -629,19 +666,12 @@ export function PracticeRunner({
               className="text-muted-foreground text-center text-xs font-semibold"
               aria-live="polite"
             >
-              {mode.kind === "preview"
-                ? "Preview: nothing is saved."
-                : currentSave === "saving"
-                  ? "Saving…"
-                  : currentSave === "saved"
-                    ? outcome && xpByEvent[outcome.eventId]
-                      ? `Saved · +${xpByEvent[outcome.eventId]} XP`
-                      : "Saved"
-                    : currentSave === "queued"
-                      ? "Saved on this device. It will sync when you're online."
-                      : currentSave === "failed"
-                        ? "Not saved yet."
-                        : ""}
+              {saveStatusText({
+                adminPreview: mode.kind === "preview",
+                save: currentSave,
+                previewAttempt: Boolean(outcome && previewEvents[outcome.eventId]),
+                xpAwarded: outcome ? xpByEvent[outcome.eventId] : undefined,
+              })}
               {currentSave === "failed" ? (
                 <button
                   type="button"

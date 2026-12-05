@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { OPERATOR } from "@/features/legal/operator";
 import Link from "next/link";
 
 export const metadata: Metadata = { title: "Beta guide" };
@@ -80,7 +81,8 @@ export default function BetaGuidePage() {
       </p>
       <p>
         Please don&apos;t include passwords or other personal details in feedback. Security issues:
-        email [security contact] instead of using the feedback form.
+        email <a href={`mailto:${OPERATOR.contactEmail}`}>{OPERATOR.contactEmail}</a> instead of
+        using the feedback form.
       </p>
     </article>
   );

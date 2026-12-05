@@ -35,6 +35,8 @@ function ink(hanzi: string, seed = 1) {
 
 async function newUser() {
   const r = await registerUser(prisma, {
+    acceptTerms: true,
+    confirmAge: true,
     displayName: "Q",
     email: uniqueEmail("quality"),
     password: "password-1234",

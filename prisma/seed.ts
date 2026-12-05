@@ -79,7 +79,13 @@ async function seedAdmin() {
       profile: { create: { displayName: "Administrator" } },
     },
     update: {},
+    select: { id: true, invite: { select: { purpose: true } } },
   });
+  // D-086/D-088: a pilot tester account stays Learner only, even through the seed.
+  if (user.invite?.purpose === "PILOT_TESTER")
+    throw new Error(
+      "SEED_ADMIN_EMAIL belongs to a pilot tester account; it can't be made an admin",
+    );
   for (const role of roles) {
     await prisma.userRole.upsert({
       where: { userId_roleId: { userId: user.id, roleId: role.id } },

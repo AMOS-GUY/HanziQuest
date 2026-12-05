@@ -255,6 +255,59 @@ Target public beta: **2026-12-08**.
 - [ ] **Engineering follow-up (LOW):** batch the importer's per-item upserts before curricula reach ~6,000 items (the exclusive review lock is held for the whole import)
 - [ ] **Kept as is (pre-existing, LOW, rechecked in D-073):** inside /admin, staff without a page's permission get the not-found page with status 200 (the loading boundary streams first). Content is withheld; non-staff and suspended accounts get a real 404 from the proxy
 
+### M17 progression integrity (2026-11-28, `feature/m17-progression-integrity`): PR pending, not merged
+
+- [x] Audit of every progression write path: attempts, progress, completion, placement, sync, admin (`docs/m17/`)
+- [x] Fixed (Class 1): completion re-checks visibility (F-03); placement is graded once under concurrency (F-04)
+- [x] Matrix: `tests/integration/progression-integrity.test.ts` (expected cases, plus characterization of open decisions)
+- [x] **Owner:** decided D-085 on 2026-11-28 (F-01 Option B, F-02, F-06); implemented in M18
+
+### M18 progression integrity enforcement (2026-11-28, `feature/m18-enforcement`): PR pending, not merged
+
+- [x] D-085 enforced in `features/exercises/attempt-context.ts`: preview practice (F-01), server and validated offline time (F-02), attempt/session context (F-06)
+- [x] Additive migration: `ExerciseAttempt.countsForProgress`, `clientOccurredAt`; `DownloadedContentVersion.firstDownloadedAt` (backfilled)
+- [x] Completion and offline re-attachment count only the lesson's counted attempts; M15 overview excludes previews; runner shows a preview notice
+- [x] Matrix rewritten for D-085 (`tests/integration/progression-integrity.test.ts`, `docs/m18/M18-test-matrix.md`)
+- [ ] **Residual (documented):** device time inside a legitimate offline window; legacy pre-M18 progress not rewritten; time-zone changes (M17 F-10)
+- [ ] **#48** still open (empty lessons, D-084); both PRs add an entry at the top of `DECISIONS.md`
+
+### M19 learner experience quality (2026-11-28, `feature/m19-learner-experience-quality`): PR pending, not merged
+
+- [x] Audit at 360–430 px, tablet and desktop, light and dark: onboarding, placement, Home, path, character practice, Review, Profile, offline and public pages (`docs/m19/`)
+- [x] Fixed: landing CTA on the first phone screen; ARIA radio pattern and focus per step in onboarding and placement; destructive account deletion styling and dark-mode danger contrast; dangling `aria-describedby`; small header and footer targets; duplicate logo alt
+- [x] Flaky `disputes.spec.ts` fixed (picked another run's dispute; navigated before the decision saved)
+- [ ] Practice pages' `<h1>` is in open PR #49; practice runner and Home not changed (open PR overlap); no real screen-reader pass yet
+
+### Product expansion sprint (2026-12-05): audit and backlog in `docs/SPRINT_EXPANSION_AUDIT.md`
+
+- [x] Batch 1 (`feat/learner-library`): character library with search (hanzi, pinyin with or without tones, meaning) and filters (new, learning, familiar, mastered, due, needs work); word list with search; per-character writing history (recall, technique and guided kept apart); "needs work" suggestions on Home (D-090). Read-only, no migration
+- [x] Batch 1 merged: PR #77 (`7fca555`)
+- [x] Batch 2 merged: PR #78 (`9206e7c`). Batch 3 merged: PR #79 (`6e63a11`). Batch 4 merged: PR #80 (`695a9d8`)
+- [x] Batch 2 (`feat/progress-analytics`): six-week activity calendar, XP per week, recall accuracy over 30 days (all and review rounds), lessons done, learner levels derived from total XP (no new rewards). Study time deliberately not shown (device durations aren't trustworthy)
+- [x] Batch 3 (`feat/saved-words`): saved words on the word page, Saved filter with count on the word list (D-091, migration `20261205095010_saved_words`, expand-only)
+- [x] Pilot: release notes for `pilot-testing-v2`, `docs/PILOT_FEEDBACK_BACKLOG.md` (structured, no personal data), LOCAL_TESTING note
+- [x] Batch 4 (`feat/weak-practice`): `/practice/weak`, a round of up to 8 "needs work" characters written from memory (weakest first), started from Home or the library filter. Sessionless practice like a character page, so the XP caps and the "only a due review advances the schedule" rule apply unchanged
+- [ ] Later: quests and weekly challenges (need an XP decision), opt-in leaderboards (need owner privacy approval). Admin completeness checks already exist (`/admin/content-quality`)
+
+### HanziQuest V3 (2026-12-05): proposals and gaps in `docs/V3_PROPOSALS.md`
+
+- [x] Quality: fresh integration test database per run (D-092); character library search, filters and pagination in SQL with equivalence tests (D-093). PR #82
+- [x] Reviews: rounds start with the most at-risk characters (ordering only, intervals unchanged, D-094); review dashboard (streak, 30-day remembered share, repeated mistakes); round summary of missed characters. PR #83
+- [x] Personal plan: Home "Today's plan" and three weekly challenges with no rewards (D-095). PR #84
+- [x] Pronunciation: tone contours from the pinyin; Listen plays recordings, else the device's Mandarin voice, clearly labelled (D-096). PR #85
+- [x] Practice checks: `/checks`, server-scored multiple choice (meaning, pinyin, character, tone), timed mode, results and history; no XP, not an exam (D-097, migration `20261205134919_practice_checks`). PR #86
+- [ ] Radicals and components: blocked on reviewed data (V3_PROPOSALS §1)
+- [ ] Formal practice exam: blocked by D-060 (§2). Challenge rewards, leaderboards, reminders: owner decisions (§3–5)
+- [ ] Admin editors for the above, offline use of the new pages: not started (§8)
+
+### Release-readiness pass (2026-12-05)
+
+- [x] Security: the DashScope key committed by accident in PR #82's first commit no longer works (the provider rejects it with 401 in every region). A scan of all history, branches, tags, PR heads, PR and issue text, and the last 60 CI logs found no other secrets. See SECURITY.md, "Incident 2026-12-05"
+- [x] Word list in SQL with pagination (D-098)
+- [x] Offline acceptance for V3: pages fall back offline; an interrupted practice check keeps its answers and submits after reconnecting; offline writing syncs into the library and Home (D-099)
+- [x] Admin lessons list: title search, status filters, readiness from the content-quality rule (D-100)
+- [x] Owner turned on secret scanning and push protection (2026-12-06). Verified enabled; 0 alerts (SECURITY.md, "Secret scanning")
+
 ## Session log
 
 ### 2026-11-10 — Session 1 (M0 + M1)

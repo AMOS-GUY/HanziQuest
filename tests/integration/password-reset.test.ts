@@ -21,6 +21,8 @@ let moderator: { id: string; roles: RoleKey[] };
 
 async function newUser(role?: RoleKey) {
   const r = await registerUser(prisma, {
+    acceptTerms: true,
+    confirmAge: true,
     displayName: "R",
     email: uniqueEmail("reset"),
     password: "password-1234",

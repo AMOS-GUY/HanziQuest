@@ -39,6 +39,8 @@ let exerciseId: string;
 
 async function learner(prefix: string, roles: DisputeActor["roles"] = ["LEARNER"]) {
   const r = await registerUser(prisma, {
+    acceptTerms: true,
+    confirmAge: true,
     displayName: prefix,
     email: uniqueEmail(prefix),
     password: PASSWORD,

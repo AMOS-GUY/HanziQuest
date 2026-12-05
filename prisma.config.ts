@@ -31,6 +31,12 @@ export default defineConfig({
   datasource: {
     // Migrations need a direct (unpooled) connection. On a host whose DATABASE_URL is a pooled
     // URL (Neon, PgBouncer), set MIGRATE_DATABASE_URL to the direct URL for the release step.
-    url: process.env.MIGRATE_DATABASE_URL || env("DATABASE_URL"),
+    // `prisma generate` (run by `npm install`) never connects, so a fresh clone without a `.env`
+    // can install. Every other command still needs a real URL.
+    url:
+      process.env.MIGRATE_DATABASE_URL ||
+      (process.argv.slice(2).includes("generate") && !process.env.DATABASE_URL
+        ? "postgresql://localhost:5432/unused-by-prisma-generate"
+        : env("DATABASE_URL")),
   },
 });
