@@ -15,6 +15,9 @@ import { ProgressBar } from "@/components/ui/progress-bar";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/database/prisma";
 import { getProgressDetails } from "@/features/progress/queries";
+import { getLearnerStats } from "@/features/progress/learner-stats";
+import { levelForXp } from "@/features/progress/levels";
+import { ActivitySection } from "@/components/progress/activity-section";
 import { cn } from "@/lib/utilities/cn";
 
 export const metadata: Metadata = { title: "Progress" };
@@ -44,10 +47,11 @@ function weekday(day: string) {
 
 export default async function ProgressPage() {
   const user = await requireUser();
-  const { summary, recent, achievements, characters, skills } = await getProgressDetails(
-    prisma,
-    user.id,
-  );
+  const [{ summary, recent, achievements, characters, skills }, stats] = await Promise.all([
+    getProgressDetails(prisma, user.id),
+    getLearnerStats(prisma, user.id),
+  ]);
+  const level = levelForXp(summary.xpTotal);
   const pct = (rate: number | null) => (rate === null ? "–" : `${Math.round(rate * 100)}%`);
   const maxXp = Math.max(summary.today.goal, ...recent.map((d) => d.xp));
 
@@ -83,6 +87,20 @@ export default async function ProgressPage() {
           <p className="text-muted-foreground text-sm">Achievements</p>
         </Card>
       </section>
+
+      <Card className="flex flex-col gap-3">
+        <div className="flex items-baseline justify-between">
+          <CardTitle className="text-base">Level {level.level}</CardTitle>
+          <span className="text-sm font-bold">
+            {level.into}/{level.span} XP to level {level.level + 1}
+          </span>
+        </div>
+        <ProgressBar
+          value={level.into}
+          max={level.span}
+          label={`Progress to level ${level.level + 1}`}
+        />
+      </Card>
 
       <Card className="flex flex-col gap-3">
         <div className="flex items-baseline justify-between">
@@ -129,6 +147,8 @@ export default async function ProgressPage() {
           </ol>
         </Card>
       </section>
+
+      <ActivitySection stats={stats} />
 
       <section aria-labelledby="characters">
         <h2 id="characters" className="mb-1 text-xl font-extrabold">

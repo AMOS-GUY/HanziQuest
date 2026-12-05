@@ -1,0 +1,159 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { registerUser } from "@/features/authentication/register";
+import { importCurriculumContent } from "@/features/curriculum/import-content";
+import { validateCurriculumContent } from "@/features/curriculum/validate-content";
+import { loadStrokeData } from "@/features/curriculum/stroke-data";
+import { submitAttempt } from "@/features/exercises/attempts";
+import { startReviewSession } from "@/features/learning/sessions";
+import { getLearnerStats } from "@/features/progress/learner-stats";
+import { fromMakeMeAHanzi } from "@/features/handwriting/reference";
+import { toInk } from "../support/handwriting-fixtures";
+import { ensureRoles, testPrisma, uniqueEmail } from "./helpers";
+
+const prisma = testPrisma();
+const RUN = `${Date.now()}`;
+let lesson1: string;
+let curriculumId: string;
+
+function ink(hanzi: string, seed = 1) {
+  return toInk(fromMakeMeAHanzi(hanzi, loadStrokeData(hanzi)!.medians).medians, { seed });
+}
+
+async function newUser() {
+  const r = await registerUser(prisma, {
+    acceptTerms: true,
+    confirmAge: true,
+    displayName: "L",
+    email: uniqueEmail("stats"),
+    password: "password-1234",
+  });
+  if (!r.ok) throw new Error("setup");
+  await prisma.profile.update({
+    where: { userId: r.userId },
+    data: { onboardingCompletedAt: new Date() },
+  });
+  return r.userId;
+}
+
+async function freehand(hanzi: string) {
+  const row = await prisma.lessonExercise.findFirstOrThrow({
+    where: { lessonId: lesson1, exercise: { key: `char:${hanzi}:freehand` } },
+    include: { exercise: true },
+  });
+  return row.exercise;
+}
+
+async function write(
+  userId: string,
+  target: string,
+  written: string,
+  extra: { sessionId?: string; now?: Date } = {},
+) {
+  const ex = await freehand(target);
+  return submitAttempt(
+    prisma,
+    userId,
+    {
+      clientEventId: randomUUID(),
+      exerciseId: ex.id,
+      occurredAt: (extra.now ?? new Date()).toISOString(),
+      kind: "writing",
+      drawings: [ink(written, 3)],
+      ...(extra.sessionId ? { sessionId: extra.sessionId } : {}),
+    },
+    extra.now ? { now: extra.now } : {},
+  );
+}
+
+beforeAll(async () => {
+  await ensureRoles(prisma);
+  const content = validateCurriculumContent(
+    {
+      curriculum: {
+        slug: `stats-${RUN}`,
+        name: "Stats IT",
+        framework: "CUSTOM",
+        version: `stats-${RUN}`,
+        source: "integration test",
+        licenseStatus: "ORIGINAL",
+        verification: "PROVISIONAL",
+      },
+      level: { level: 1, name: "L1" },
+      characters: {
+        你: { pinyin: "nǐ", meaning: "you" },
+        好: { pinyin: "hǎo", meaning: "good" },
+        我: { pinyin: "wǒ", meaning: "I" },
+      },
+      units: [
+        {
+          slug: "u1",
+          title: "U1",
+          lessons: [
+            {
+              slug: "l1",
+              title: "L1",
+              words: [{ simplified: "你好", pinyin: "nǐ hǎo", meaning: "hello" }],
+            },
+            { slug: "l2", title: "L2", words: [{ simplified: "我", pinyin: "wǒ", meaning: "I" }] },
+          ],
+        },
+      ],
+    },
+    loadStrokeData,
+  );
+  expect(content.ok).toBe(true);
+  const summary = await importCurriculumContent(prisma, content.content!, {
+    publishNewLessons: true,
+    lookupStrokes: loadStrokeData,
+  });
+  curriculumId = summary.curriculumId;
+  const lessons = await prisma.lesson.findMany({
+    where: { unit: { level: { curriculumId } } },
+    orderBy: { position: "asc" },
+  });
+  lesson1 = lessons[0]!.id;
+});
+
+afterAll(async () => {
+  await prisma.$disconnect();
+});
+
+describe("learner stats", () => {
+  it("is empty for a new learner, with whole Monday-first weeks", async () => {
+    const user = await newUser();
+    const stats = await getLearnerStats(prisma, user);
+    expect(stats.activeDays).toBe(0);
+    expect(stats.goalDays).toBe(0);
+    expect(stats.recall.all).toEqual({ attempts: 0, correct: 0 });
+    expect(stats.lessons.completed + stats.lessons.testedOut).toBe(0);
+    expect(stats.lessons.total).toBeGreaterThanOrEqual(2);
+    expect(stats.characters).toEqual({ practised: 0, learned: 0 });
+    expect(stats.calendar.flat().filter((d) => d.day === stats.today)).toHaveLength(1);
+    expect(stats.weeklyXp.every((w) => w.xp === 0)).toBe(true);
+  });
+
+  it("counts recall accuracy from counted results, reviews separately, and today's activity", async () => {
+    const user = await newUser();
+    await write(user, "你", "我");
+    await write(user, "好", "好");
+    const stats = await getLearnerStats(prisma, user);
+    expect(stats.recall.all).toEqual({ attempts: 2, correct: 1 });
+    expect(stats.recall.reviews).toEqual({ attempts: 0, correct: 0 });
+    expect(stats.activeDays).toBe(1);
+    expect(stats.weeklyXp.at(-1)!.xp).toBeGreaterThan(0);
+    expect(stats.characters.practised).toBe(2);
+
+    // A review round a few days later: counted in both figures.
+    const later = new Date(Date.now() + 5 * 86_400_000);
+    const { session } = await startReviewSession(prisma, user, later);
+    await write(user, "好", "好", { sessionId: session.id, now: later });
+    const after = await getLearnerStats(prisma, user, later);
+    expect(after.recall.all).toEqual({ attempts: 3, correct: 2 });
+    expect(after.recall.reviews).toEqual({ attempts: 1, correct: 1 });
+
+    // Outside the 30-day window nothing is counted.
+    const far = new Date(Date.now() + 60 * 86_400_000);
+    expect((await getLearnerStats(prisma, user, far)).recall.all.attempts).toBe(0);
+  });
+});

@@ -78,10 +78,10 @@ code plus tests; "ideas" are not implemented.
 | 1   | Character library: search (hanzi, toneless pinyin, meaning), filters (new, learning, familiar, mastered, due, needs work) | C     | Done (batch 1)                                  |
 | 2   | Per-character writing history with recall, technique and guided kept apart                                                | B     | Done (batch 1)                                  |
 | 3   | "Needs work" rule and Home suggestions (deterministic, read-only)                                                         | A     | Done (batch 1)                                  |
-| 4   | Word list with search and filter                                                                                          | C     | Next                                            |
-| 5   | Progress: 30-day calendar, review accuracy from attempt results                                                           | E     | Next                                            |
-| 6   | Saved words (needs a migration and an audit-free learner-owned table)                                                     | C     | Planned                                         |
-| 7   | Learner levels from the existing XP ledger (derived, no new rewards)                                                      | D     | Planned                                         |
+| 4   | Word list with search and filter                                                                                          | C     | Done (batch 1, PR #77)                          |
+| 5   | Progress: six-week calendar, recall accuracy from attempt results                                                         | E     | Done (batch 2)                                  |
+| 6   | Saved words (needs a migration and an audit-free learner-owned table)                                                     | C     | Next (batch 3)                                  |
+| 7   | Learner levels from the existing XP ledger (derived, no new rewards)                                                      | D     | Done (batch 2)                                  |
 | 8   | Daily quests / weekly challenges (server-validated, idempotent rewards)                                                   | D     | Needs design: new XP reasons change the economy |
 | 9   | Opt-in leaderboards                                                                                                       | D     | Needs owner privacy approval (D-079 spirit)     |
 | 10  | Admin completeness checks per lesson                                                                                      | F     | Planned                                         |

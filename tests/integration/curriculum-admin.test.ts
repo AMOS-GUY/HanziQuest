@@ -188,7 +188,7 @@ describe("curriculum editing", () => {
     ).rejects.toThrow();
     await expect(
       admin.createVocabulary(prisma, actor, {
-        simplified: "龘",
+        simplified: "鱻", // no test creates it (provenance.test.ts creates 龘 and 齉)
         pinyin: "dá",
         meaning: "x",
         ...meta,
