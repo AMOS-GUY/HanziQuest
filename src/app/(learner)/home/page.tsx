@@ -157,9 +157,16 @@ export default async function HomePage() {
               </li>
             ))}
           </ul>
-          <Button asChild size="sm" variant="secondary" className="self-start">
-            <Link href="/characters?filter=needs-work">See all that need work</Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild size="sm">
+              <Link href="/practice/weak">
+                <PenLine aria-hidden /> Practise these
+              </Link>
+            </Button>
+            <Button asChild size="sm" variant="secondary">
+              <Link href="/characters?filter=needs-work">See all that need work</Link>
+            </Button>
+          </div>
         </Card>
       ) : null}
     </div>

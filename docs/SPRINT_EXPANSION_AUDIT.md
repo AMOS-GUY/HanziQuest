@@ -82,6 +82,7 @@ code plus tests; "ideas" are not implemented.
 | 5   | Progress: six-week calendar, recall accuracy from attempt results                                                         | E     | Done (batch 2)                                  |
 | 6   | Saved words (needs a migration and an audit-free learner-owned table)                                                     | C     | Done (batch 3)                                  |
 | 7   | Learner levels from the existing XP ledger (derived, no new rewards)                                                      | D     | Done (batch 2)                                  |
+| 3b  | Weak-character practice round (`/practice/weak`)                                                                          | A/B   | Done (batch 4)                                  |
 | 8   | Daily quests / weekly challenges (server-validated, idempotent rewards)                                                   | D     | Needs design: new XP reasons change the economy |
 | 9   | Opt-in leaderboards                                                                                                       | D     | Needs owner privacy approval (D-079 spirit)     |
 | 10  | Admin completeness checks per lesson                                                                                      | F     | Exists: /admin/content-quality (M7)             |

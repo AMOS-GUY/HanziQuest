@@ -285,3 +285,36 @@ export async function getWordList(
     }));
   return { total: unique.length, savedCount: savedIds.size, words };
 }
+
+/** Characters in one "needs work" practice round. */
+export const WEAK_ROUND_SIZE = 8;
+
+/**
+ * Free-writing exercises for a practice round of the learner's weakest characters, weakest
+ * first: one published exercise from a lesson the learner can see per character. Attempts in
+ * the round are ordinary sessionless practice (as on a character page), so the existing XP caps
+ * and the schedule's "only a due review advances it" rule apply unchanged.
+ */
+export async function getWeakPracticeExerciseIds(
+  prisma: PrismaClient,
+  userId: string,
+  limit = WEAK_ROUND_SIZE,
+  now: Date = new Date(),
+): Promise<string[]> {
+  const weak = await getPracticeSuggestions(prisma, userId, limit, now);
+  if (weak.length === 0) return [];
+  const exercises = await prisma.exercise.findMany({
+    where: {
+      characterId: { in: weak.map((c) => c.id) },
+      type: "FREEHAND_WRITING",
+      status: "PUBLISHED",
+      lessons: { some: { lesson: LEARNER_VISIBLE_LESSON } },
+    },
+    orderBy: { id: "asc" },
+    select: { id: true, characterId: true },
+  });
+  const byCharacter = new Map<string, string>();
+  for (const e of exercises)
+    if (e.characterId && !byCharacter.has(e.characterId)) byCharacter.set(e.characterId, e.id);
+  return weak.flatMap((c) => (byCharacter.has(c.id) ? [byCharacter.get(c.id)!] : []));
+}
