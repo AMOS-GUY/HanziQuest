@@ -7,15 +7,21 @@ import { Card } from "@/components/ui/card";
 import { StrokeOrderPlayer } from "@/components/characters/stroke-order-player";
 import { requireUser } from "@/lib/auth/session";
 import { getCharacterForLearner } from "@/features/learning/lesson-data";
+import { getWritingHistory } from "@/features/learning/library";
+import { prisma } from "@/lib/database/prisma";
+import { WritingHistorySection } from "@/components/characters/writing-history";
+import { Pronunciation } from "@/components/pronunciation/pronunciation";
+import { ToneContours } from "@/components/pronunciation/tone-contours";
 
-export const metadata: Metadata = { title: "Stroke order" };
+export const metadata: Metadata = { title: "Character" };
 
 export default async function CharacterPage({ params }: { params: Promise<{ hanzi: string }> }) {
-  await requireUser();
+  const user = await requireUser();
   const hanzi = decodeURIComponent((await params).hanzi);
   if ([...hanzi].length !== 1) notFound();
   const character = await getCharacterForLearner(hanzi);
   if (!character) notFound();
+  const history = await getWritingHistory(prisma, user.id, character.id);
 
   return (
     <div className="flex flex-col gap-6">
@@ -35,6 +41,11 @@ export default async function CharacterPage({ params }: { params: Promise<{ hanz
         </p>
       </div>
 
+      <section aria-label="Pronunciation" className="flex flex-col items-center gap-3">
+        <ToneContours pinyin={character.pinyin} />
+        <Pronunciation text={character.hanzi} label={`Listen to ${character.pinyin}`} />
+      </section>
+
       {character.strokeData ? (
         <StrokeOrderPlayer hanzi={character.hanzi} data={character.strokeData} />
       ) : (
@@ -50,6 +61,12 @@ export default async function CharacterPage({ params }: { params: Promise<{ hanz
           </Link>
         </Button>
       ) : null}
+
+      <WritingHistorySection
+        history={history}
+        timezone={user.profile?.timezone ?? "UTC"}
+        now={new Date()}
+      />
 
       {character.vocabulary.length > 0 ? (
         <section aria-labelledby="in-words">

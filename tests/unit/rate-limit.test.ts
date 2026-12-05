@@ -27,3 +27,26 @@ describe("RateLimiter", () => {
     expect(limiter.consume("a").allowed).toBe(true);
   });
 });
+
+describe("shared-store keys and cleanup (D-087)", () => {
+  it("stores a keyed hash instead of the email or IP, keeping the limit name", async () => {
+    const { storedBucketKey } = await import("@/lib/security/rate-limit");
+    const raw = "login:mei@example.test|203.0.113.7";
+    const stored = storedBucketKey(raw, "secret-a");
+    expect(stored).toMatch(/^login:[0-9a-f]{64}$/);
+    expect(stored).not.toContain("mei");
+    expect(stored).not.toContain("203.0.113.7");
+    expect(storedBucketKey(raw, "secret-a")).toBe(stored);
+    expect(storedBucketKey(raw, "secret-b")).not.toBe(stored);
+    expect(storedBucketKey("login:other@example.test|203.0.113.7", "secret-a")).not.toBe(stored);
+  });
+
+  it("deletes expired buckets at most once per interval per instance", async () => {
+    const { bucketCleanupDue, BUCKET_CLEANUP_INTERVAL_MS } =
+      await import("@/lib/security/rate-limit");
+    const start = 1_000_000_000_000;
+    expect(bucketCleanupDue(start)).toBe(true);
+    expect(bucketCleanupDue(start + BUCKET_CLEANUP_INTERVAL_MS - 1)).toBe(false);
+    expect(bucketCleanupDue(start + BUCKET_CLEANUP_INTERVAL_MS)).toBe(true);
+  });
+});

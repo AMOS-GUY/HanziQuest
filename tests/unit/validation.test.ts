@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { loginSchema, registerSchema } from "@/lib/validation/auth";
+import { loginSchema, registerSchema, registrationConfirmationErrors } from "@/lib/validation/auth";
+import { MINIMUM_AGE } from "@/features/legal/age";
 import { safeRedirectPath } from "@/lib/utilities/safe-redirect";
 import { parsePage, pageCount } from "@/lib/utilities/pagination";
 
@@ -64,5 +65,40 @@ describe("pagination", () => {
     expect(pageCount(0)).toBe(1);
     expect(pageCount(25)).toBe(1);
     expect(pageCount(26)).toBe(2);
+  });
+});
+
+describe("registration confirmations (O-4 minimum age, beta terms)", () => {
+  const base = { displayName: "Mei", email: "mei@example.test", password: "a-long-password" };
+
+  it("sets the minimum age at 16", () => {
+    expect(MINIMUM_AGE).toBe(16);
+  });
+
+  it("accepts an eligible registration that confirms the age and the terms", () => {
+    expect(
+      registrationConfirmationErrors({ ...base, confirmAge: true, acceptTerms: true }),
+    ).toBeNull();
+  });
+
+  it("refuses a registration that doesn't confirm the minimum age", () => {
+    for (const confirmAge of [false, undefined, "true", 1, null]) {
+      const errors = registrationConfirmationErrors({ ...base, confirmAge, acceptTerms: true });
+      expect(errors?.confirmAge).toEqual(["You must be at least 16 to join HanziQuest"]);
+      expect(errors?.acceptTerms).toBeUndefined();
+    }
+  });
+
+  it("refuses a registration that doesn't accept the terms, even with the age confirmed", () => {
+    const errors = registrationConfirmationErrors({ ...base, confirmAge: true });
+    expect(errors?.acceptTerms).toEqual(["Please accept the beta terms and privacy notice"]);
+    expect(errors?.confirmAge).toBeUndefined();
+  });
+
+  it("reports both when neither is confirmed", () => {
+    expect(Object.keys(registrationConfirmationErrors(base) ?? {}).sort()).toEqual([
+      "acceptTerms",
+      "confirmAge",
+    ]);
   });
 });

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CalendarClock, CircleCheck, RefreshCcw } from "lucide-react";
+import { CalendarClock, CircleCheck, RefreshCcw, Repeat2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { requireUser } from "@/lib/auth/session";
@@ -8,6 +8,7 @@ import { prisma } from "@/lib/database/prisma";
 import { getDueReviews, REVIEW_BATCH_SIZE } from "@/features/learning/sessions";
 import { nextReviewText } from "@/features/progress/next-review";
 import { getProgressSummary, getReviewForecast } from "@/features/progress/queries";
+import { getReviewInsights, reviewAdvice } from "@/features/review/insights";
 
 export const metadata: Metadata = { title: "Review" };
 
@@ -15,11 +16,21 @@ export default async function ReviewPage() {
   const user = await requireUser();
   const timezone = user.profile?.timezone ?? "UTC";
   const now = new Date();
-  const [summary, due, forecast] = await Promise.all([
+  const [summary, due, forecast, insights] = await Promise.all([
     getProgressSummary(prisma, user.id, now),
     getDueReviews(prisma, user.id, now, 50),
     getReviewForecast(prisma, user.id, timezone, now),
+    getReviewInsights(prisma, user.id, timezone, now),
   ]);
+  const advice = reviewAdvice({
+    dueNow: insights.dueNow,
+    overdueLong: insights.overdueLong,
+    repeatedMistakes: insights.repeatedMistakes.length,
+    batchSize: REVIEW_BATCH_SIZE,
+  });
+  const remembered = insights.lastDays.reviews
+    ? `${Math.round((insights.lastDays.remembered / insights.lastDays.reviews) * 100)}%`
+    : "–";
   const maxCount = Math.max(1, ...forecast.map((f) => f.count));
   const placementChecks = due.filter((d) => d.kind === "placement").length;
   // Nothing due and nothing scheduled: a learner who hasn't written anything yet (M15-c).
@@ -45,9 +56,10 @@ export default async function ReviewPage() {
               </CardTitle>
               <CardDescription className="text-accent-foreground">
                 {due.length > REVIEW_BATCH_SIZE
-                  ? `Reviews come in rounds of ${REVIEW_BATCH_SIZE}.`
+                  ? `Reviews come in rounds of ${REVIEW_BATCH_SIZE}, the ones you are most likely to forget first.`
                   : "One short round."}
               </CardDescription>
+              {advice ? <p className="text-accent-foreground mt-1 text-sm">{advice}</p> : null}
               {placementChecks > 0 ? (
                 <p className="text-accent-foreground mt-1 text-sm">
                   Includes {placementChecks} character{placementChecks === 1 ? "" : "s"} from
@@ -91,6 +103,76 @@ export default async function ReviewPage() {
           </div>
         </Card>
       )}
+
+      {nothingYet ? null : (
+        <section aria-labelledby="review-stats">
+          <h2 id="review-stats" className="mb-3 text-xl font-extrabold">
+            Your reviews
+          </h2>
+          <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <li>
+              <Card className="h-full p-4">
+                <p className="text-2xl font-black">{insights.dueNow}</p>
+                <p className="text-muted-foreground text-sm">
+                  Due now
+                  {insights.overdueLong > 0 ? ` · ${insights.overdueLong} over a day late` : ""}
+                </p>
+              </Card>
+            </li>
+            <li>
+              <Card className="h-full p-4">
+                <p className="text-2xl font-black">{insights.streak}</p>
+                <p className="text-muted-foreground text-sm">Review streak (days in a row)</p>
+              </Card>
+            </li>
+            <li>
+              <Card className="h-full p-4">
+                <p className="text-2xl font-black">{insights.lastDays.reviews}</p>
+                <p className="text-muted-foreground text-sm">
+                  Reviews in the last {insights.lastDays.days} days
+                </p>
+              </Card>
+            </li>
+            <li>
+              <Card className="h-full p-4">
+                <p className="text-2xl font-black">{remembered}</p>
+                <p className="text-muted-foreground text-sm">Remembered in those reviews</p>
+              </Card>
+            </li>
+          </ul>
+          {!due.length && advice ? (
+            <p className="text-muted-foreground mt-3 text-sm">{advice}</p>
+          ) : null}
+        </section>
+      )}
+
+      {insights.repeatedMistakes.length > 0 ? (
+        <section aria-labelledby="repeated">
+          <h2 id="repeated" className="mb-1 flex items-center gap-2 text-xl font-extrabold">
+            <Repeat2 className="size-5" aria-hidden /> Keeps slipping away
+          </h2>
+          <p className="text-muted-foreground mb-3 text-sm">
+            You have forgotten these several times after learning them. Tracing one a few times,
+            then writing it from memory, usually helps. Guided practice doesn&apos;t change your
+            review schedule.
+          </p>
+          <ul className="flex flex-wrap gap-2" aria-label="Characters you keep forgetting">
+            {insights.repeatedMistakes.map((c) => (
+              <li key={c.characterId}>
+                <Link
+                  href={`/practice/character/${encodeURIComponent(c.hanzi)}`}
+                  className="border-border bg-surface hover:bg-surface-muted flex min-h-11 items-baseline gap-2 rounded-2xl border-2 px-3 py-2"
+                >
+                  <span lang="zh" className="hanzi text-2xl">
+                    {c.hanzi}
+                  </span>
+                  <span className="text-muted-foreground text-sm">forgotten {c.lapses} times</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {nothingYet ? null : (
         <section aria-labelledby="forecast">

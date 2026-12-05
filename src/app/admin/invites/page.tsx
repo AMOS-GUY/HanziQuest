@@ -2,7 +2,14 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { prisma } from "@/lib/database/prisma";
 import { requirePagePermission } from "@/lib/auth/session";
-import { inviteStatus, registrationMode } from "@/features/invites/invites";
+import {
+  INVITE_PURPOSES,
+  inviteStatus,
+  purposeAllowed,
+  registrationMode,
+} from "@/features/invites/invites";
+import { pilotCapacity } from "@/features/invites/pilot-capacity";
+import { deploymentEnvironment } from "@/features/operations/environment";
 import { CreateInvite, RevokeInvite } from "./invite-controls";
 
 export const metadata = { title: "Beta invites" };
@@ -15,6 +22,12 @@ const STATUS_VARIANT = {
   revoked: "danger",
 } as const;
 
+const PURPOSE_LABEL = {
+  GENERAL: "General",
+  SYNTHETIC: "Synthetic (@example.test)",
+  PILOT_TESTER: "Pilot tester",
+} as const;
+
 export default async function InvitesPage() {
   await requirePagePermission("invites:manage");
   const mode = registrationMode();
@@ -24,6 +37,9 @@ export default async function InvitesPage() {
   });
   const origin = process.env.AUTH_URL?.replace(/\/$/, "") ?? "";
   const now = new Date();
+  const environment = deploymentEnvironment();
+  const purposes = INVITE_PURPOSES.filter((p) => purposeAllowed(p, environment));
+  const capacity = await pilotCapacity(prisma, now);
 
   return (
     <div className="flex flex-col gap-6">
@@ -44,8 +60,25 @@ export default async function InvitesPage() {
           The code is shown once and only its hash is stored. Share it with the testers it is for;
           it stops working when it expires, is used up or is revoked.
         </CardDescription>
-        <CreateInvite origin={origin} />
+        <CreateInvite origin={origin} purposes={purposes} />
       </Card>
+
+      {purposes.includes("PILOT_TESTER") ? (
+        <Card>
+          <CardTitle className="mb-1">Pilot testers (D-086)</CardTitle>
+          <p className="text-sm">
+            <strong>{capacity.registered}</strong> of {capacity.limit} registered ·{" "}
+            <strong>{capacity.reserved}</strong> invited, not yet used ·{" "}
+            <strong>{capacity.available}</strong> free
+          </p>
+          <CardDescription className="mt-2">
+            The limit counts every tester who ever registered: deleting an account doesn&apos;t free
+            its place, and replacing a tester needs the owner&apos;s approval. A pilot invite is
+            single-use, valid for 1 to 7 days, and Learner only. Revoking an unused one, or letting
+            it expire, frees its place.
+          </CardDescription>
+        </Card>
+      ) : null}
 
       <Card>
         <CardTitle className="mb-3">Invites</CardTitle>
@@ -62,6 +95,7 @@ export default async function InvitesPage() {
               <thead className="text-muted-foreground">
                 <tr>
                   <th className="py-2 pr-4">For</th>
+                  <th className="py-2 pr-4">Purpose</th>
                   <th className="py-2 pr-4">Status</th>
                   <th className="py-2 pr-4">Used</th>
                   <th className="py-2 pr-4">Expires</th>
@@ -76,6 +110,7 @@ export default async function InvitesPage() {
                   return (
                     <tr key={invite.id} className="border-border border-t">
                       <td className="py-2 pr-4 font-semibold">{invite.label}</td>
+                      <td className="py-2 pr-4">{PURPOSE_LABEL[invite.purpose]}</td>
                       <td className="py-2 pr-4">
                         <Badge variant={STATUS_VARIANT[status]}>{status}</Badge>
                       </td>

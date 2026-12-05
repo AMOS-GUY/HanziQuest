@@ -67,6 +67,8 @@ const importFile = (content: ReturnType<typeof file>) =>
 
 async function newUser() {
   const r = await registerUser(prisma, {
+    acceptTerms: true,
+    confirmAge: true,
     displayName: "CQ",
     email: uniqueEmail("cq"),
     password: "password-1234",

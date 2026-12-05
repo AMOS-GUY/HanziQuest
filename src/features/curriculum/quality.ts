@@ -38,6 +38,33 @@ export interface ContentQualityReport {
 
 const LIMIT = 200;
 
+/** Whether a lesson can be published and completed (shared by this report and /admin/lessons). */
+export type LessonReadiness =
+  { level: "ready" } | { level: "blocked" | "warning"; message: string };
+
+/**
+ * Pure readiness rule for one lesson. `blocked`: it has no published exercise, so it can't be
+ * published (`setLessonStatus` refuses) or completed. `warning`: it introduces characters but has
+ * no published free-writing exercise, so they never enter review.
+ */
+export function lessonReadiness(lesson: {
+  publishedExerciseTypes: readonly string[];
+  newCharacters: number;
+}): LessonReadiness {
+  if (lesson.publishedExerciseTypes.length === 0)
+    return {
+      level: "blocked",
+      message: "No published exercises, so it can't be published or completed.",
+    };
+  if (lesson.newCharacters > 0 && !lesson.publishedExerciseTypes.includes("FREEHAND_WRITING"))
+    return {
+      level: "warning",
+      message:
+        "Introduces characters but has no free-writing exercise, so they never enter review.",
+    };
+  return { level: "ready" };
+}
+
 export async function contentQualityReport(prisma: PrismaClient): Promise<ContentQualityReport> {
   const findings: QualityFinding[] = [];
 
@@ -94,7 +121,11 @@ export async function contentQualityReport(prisma: PrismaClient): Promise<Conten
     }
     for (const lesson of lessons) {
       if (lesson.status !== "PUBLISHED") continue;
-      if (lesson.exercises.length === 0) {
+      const readiness = lessonReadiness({
+        publishedExerciseTypes: lesson.exercises.map((e) => e.exercise.type),
+        newCharacters: lesson.characters.length,
+      });
+      if (readiness.level === "blocked") {
         findings.push({
           severity: "error",
           area: "lesson",
@@ -102,10 +133,7 @@ export async function contentQualityReport(prisma: PrismaClient): Promise<Conten
           message: "Published lesson has no published exercises (it can never be completed).",
           href: `/admin/lessons/${lesson.id}`,
         });
-      } else if (
-        lesson.characters.length > 0 &&
-        !lesson.exercises.some((e) => e.exercise.type === "FREEHAND_WRITING")
-      ) {
+      } else if (readiness.level === "warning") {
         findings.push({
           severity: "warning",
           area: "lesson",

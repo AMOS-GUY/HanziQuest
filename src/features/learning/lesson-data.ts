@@ -192,6 +192,7 @@ export async function getCharacterForLearner(hanzi: string) {
   const character = await prisma.character.findUnique({
     where: { hanzi },
     select: {
+      id: true,
       hanzi: true,
       pinyin: true,
       pinyinAlternatives: true,
