@@ -1,6 +1,6 @@
 "use client";
 
-import { getDb, getDeviceId, type LessonPackage, type OutboxEvent } from "./db";
+import { getDb, getDeviceId, type LessonPackage, type OutboxEvent, type ReviewPack } from "./db";
 import type { PracticePayload } from "@/features/exercises/dto";
 
 const BATCH = 25;
@@ -130,4 +130,44 @@ export async function downloadLesson(userId: string, lessonId: string): Promise<
 
 export async function removeLesson(lessonId: string) {
   await getDb()?.packages.delete(lessonId);
+}
+
+/**
+ * Downloads one review round for offline practice (D-104), replacing any earlier one. Stored only
+ * once the whole response has arrived, so an interrupted download leaves nothing half-saved.
+ */
+export async function downloadReviewPack(userId: string): Promise<ReviewPack> {
+  const db = getDb();
+  if (!db) throw new Error("Offline storage isn't available in this browser.");
+  const response = await fetch("/api/reviews/download", {
+    method: "POST",
+    credentials: "same-origin",
+  });
+  if (response.status === 409) throw new Error("Nothing is due for review right now.");
+  if (!response.ok) throw new Error("Couldn't download your review. Try again.");
+  const body = (await response.json()) as {
+    sessionId: string;
+    startedAt: string;
+    payload: PracticePayload;
+  };
+  const pack: ReviewPack = {
+    userId,
+    sessionId: body.sessionId,
+    startedAt: body.startedAt,
+    downloadedAt: new Date().toISOString(),
+    payload: body.payload,
+  };
+  await db.reviewPacks.put(pack);
+  return pack;
+}
+
+export async function removeReviewPack(userId: string) {
+  await getDb()?.reviewPacks.delete(userId);
+}
+
+/** Removes a queued event the server refused (it will never be accepted). */
+export async function dismissRejected(id: string) {
+  const db = getDb();
+  const row = await db?.outbox.get(id);
+  if (row?.status === "rejected") await db!.outbox.delete(id);
 }

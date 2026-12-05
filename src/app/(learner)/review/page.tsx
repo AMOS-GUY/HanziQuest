@@ -3,6 +3,7 @@ import Link from "next/link";
 import { CalendarClock, CircleCheck, RefreshCcw, Repeat2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
+import { OfflineReviewDownload } from "@/components/offline/offline-review-download";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/database/prisma";
 import { getDueReviews, REVIEW_BATCH_SIZE } from "@/features/learning/sessions";
@@ -78,6 +79,7 @@ export default async function ReviewPage() {
           <Button asChild size="lg" className="self-start">
             <Link href="/practice/review">Start review</Link>
           </Button>
+          <OfflineReviewDownload userId={user.id} />
         </Card>
       ) : nothingYet ? (
         <Card className="flex flex-col gap-4">
