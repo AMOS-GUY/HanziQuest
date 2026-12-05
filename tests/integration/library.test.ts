@@ -12,6 +12,13 @@ import {
   getWordList,
   getWritingHistory,
 } from "@/features/learning/library";
+import {
+  LIBRARY_FILTERS,
+  matchesFilter,
+  matchesQuery,
+  type LibraryFilter,
+} from "@/features/learning/library-rules";
+import { LEARNER_VISIBLE_LESSON } from "@/features/curriculum/visibility";
 import { fromMakeMeAHanzi } from "@/features/handwriting/reference";
 import { toInk } from "../support/handwriting-fixtures";
 import { ensureRoles, testPrisma, uniqueEmail } from "./helpers";
@@ -235,5 +242,126 @@ describe("character library", () => {
     });
     const after = await getWordList(prisma, user, { query: "nihao" });
     expect(after.words.find((w) => w.id === ours[0]!.id)?.lessonDone).toBe(true);
+  });
+});
+
+/** The pre-V3 in-memory algorithm, kept here as the reference the SQL must agree with. */
+async function reference(userId: string, query: string, filter: LibraryFilter, now: Date) {
+  const rows = await prisma.lessonCharacter.findMany({
+    where: { isNew: true, lesson: LEARNER_VISIBLE_LESSON },
+    orderBy: [
+      { lesson: { unit: { level: { level: "asc" } } } },
+      { lesson: { unit: { position: "asc" } } },
+      { lesson: { position: "asc" } },
+      { position: "asc" },
+      { lessonId: "asc" },
+      { characterId: "asc" },
+    ],
+    select: {
+      character: {
+        select: { id: true, hanzi: true, pinyin: true, pinyinAlternatives: true, meaning: true },
+      },
+    },
+  });
+  const seen = new Set<string>();
+  const unique = rows.filter((r) => !seen.has(r.character.id) && (seen.add(r.character.id), true));
+  const ids = unique.map((r) => r.character.id);
+  const [masteries, due] = await Promise.all([
+    prisma.characterMastery.findMany({ where: { userId, characterId: { in: ids } } }),
+    prisma.reviewSchedule.findMany({
+      where: { userId, characterId: { in: ids }, dueAt: { lte: now } },
+    }),
+  ]);
+  const byId = new Map(masteries.map((m) => [m.characterId, m]));
+  const dueIds = new Set(due.map((d) => d.characterId));
+  return {
+    total: unique.length,
+    ids: unique
+      .filter(
+        ({ character: c }) =>
+          matchesQuery(c, query) &&
+          matchesFilter({ mastery: byId.get(c.id) ?? null, due: dueIds.has(c.id) }, filter),
+      )
+      .map((r) => r.character.id),
+  };
+}
+
+describe("character library in SQL (V3 H-b)", () => {
+  it("agrees with the pure rules for every filter and a range of searches", async () => {
+    const user = await newUser();
+    await write(user, "你", "你");
+    await write(user, "好", "我"); // wrong character: needs work
+    const later = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
+    const queries = [
+      "",
+      "ni",
+      "nǐ",
+      "NI3",
+      "hao",
+      "hǎo",
+      "nv",
+      "o",
+      "good",
+      "YOU",
+      "我",
+      "你好",
+      "zz",
+      "%",
+      "_",
+    ];
+    for (const now of [new Date(), later])
+      for (const filter of LIBRARY_FILTERS)
+        for (const q of queries) {
+          const expected = await reference(user, q, filter, now);
+          const actual = await getCharacterLibrary(prisma, user, {
+            query: q,
+            filter,
+            now,
+            pageSize: 500,
+          });
+          expect({
+            q,
+            filter,
+            total: actual.total,
+            ids: actual.characters.map((c) => c.id),
+          }).toEqual({ q, filter, total: expected.total, ids: expected.ids });
+          expect(actual.matched).toBe(expected.ids.length);
+        }
+  });
+
+  it("pages through results in curriculum order without gaps or repeats", async () => {
+    const user = await newUser();
+    const all = await getCharacterLibrary(prisma, user, { pageSize: 500 });
+    const pages = [];
+    for (let page = 1; page <= Math.ceil(all.matched / 2); page++)
+      pages.push(
+        ...(await getCharacterLibrary(prisma, user, { page, pageSize: 2 })).characters.map(
+          (c) => c.id,
+        ),
+      );
+    expect(pages).toEqual(all.characters.map((c) => c.id));
+    // A stale link past the last page falls back to the first page.
+    const stale = await getCharacterLibrary(prisma, user, { page: 9999, pageSize: 2 });
+    expect(stale.page).toBe(1);
+    expect(stale.characters.map((c) => c.id)).toEqual(pages.slice(0, 2));
+  });
+
+  it("hides characters of an unpublished curriculum, like LEARNER_VISIBLE_LESSON", async () => {
+    const user = await newUser();
+    const before = await getCharacterLibrary(prisma, user, { query: "我", pageSize: 500 });
+    const mine = before.characters.filter((c) => c.lesson.id !== undefined);
+    expect(mine.length).toBeGreaterThan(0);
+    await prisma.curriculum.update({ where: { id: curriculumId }, data: { status: "ARCHIVED" } });
+    try {
+      const expected = await reference(user, "我", "all", new Date());
+      const after = await getCharacterLibrary(prisma, user, { query: "我", pageSize: 500 });
+      expect(after.characters.map((c) => c.id)).toEqual(expected.ids);
+      expect(after.total).toBe(expected.total);
+    } finally {
+      await prisma.curriculum.update({
+        where: { id: curriculumId },
+        data: { status: "PUBLISHED" },
+      });
+    }
   });
 });
