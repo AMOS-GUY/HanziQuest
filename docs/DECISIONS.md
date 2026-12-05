@@ -2,6 +2,32 @@
 
 Newest first. Each entry: decision, why, consequences.
 
+## 2026-12-05 — HanziQuest V3 (practice checks)
+
+**D-097 · Practice checks are low-stakes, server-scored self-checks, not exams.** `/checks`
+(`features/assessment/practice-check.ts`) asks 10 multiple-choice questions on characters from
+lessons the learner has completed or tested out of:
+
+- a character's meaning;
+- its pinyin;
+- the character for a meaning;
+- its tone (one-syllable readings only, from the tone marks).
+
+There is an untimed mode and a timed mode (2 minutes).
+
+How it is scored:
+
+- **Server-side.** Questions, options and answers are chosen with a CSPRNG and stored in the new learner-owned table `PracticeCheck` (expand-only migration `20261205134919_practice_checks`, cascades with the account).
+- **No answers in the browser.** It receives prompts and option texts only. Answers are revealed after submission.
+- **Scored once.** Submission is a conditional single update.
+- **Owner only.** Another learner's id gives not_found.
+- **Server clock only.** A late timed submission is still scored, and marked over time.
+- **No ambiguous questions.** Distractors never share the answer's displayed text, and "which character means X" never offers a second character with the same meaning.
+
+It awards no XP, changes no mastery or review schedule, and claims no level or certificate. The page says it isn't an HSK or mock exam and that the content is provisional. D-060 still blocks HSK tags and mock exams.
+
+Like saved words (D-091), checks are the learner's own data and carry no audit entries.
+
 ## 2026-12-05 — HanziQuest V3 (pronunciation)
 
 **D-096 · Pronunciation: tone shapes from the pinyin, recordings first, the device voice clearly

@@ -230,6 +230,7 @@ model User {
   achievements        UserAchievement[]
   dailyActivities     DailyActivity[]
   savedWords          SavedWord[]
+  practiceChecks      PracticeCheck[]
   streak              Streak?
   devices             Device[]
   syncEvents          SyncEvent[]
@@ -1456,4 +1457,28 @@ model HandwritingDispute {
   @@index([status, createdAt])
   @@index([userId, createdAt])
   @@index([reviewerId])
+}
+
+/// A low-stakes multiple-choice self-check (V3 D, D-096). Not an exam: no XP, no mastery, no
+/// level claim. Questions and answers are chosen on the server and stored here; the browser
+/// never receives the answers before submitting. Learner-owned, deleted with the account.
+model PracticeCheck {
+  id          String    @id @default(cuid())
+  userId      String
+  timed       Boolean   @default(false)
+  /// [{ kind, characterId, optionIds[], answer }] — server only until submitted.
+  items       Json
+  /// Chosen option index per question (null = unanswered), set once on submission.
+  answers     Json?
+  correct     Int?
+  total       Int
+  /// Timed check submitted after the limit, by the server clock.
+  overTime    Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  submittedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, submittedAt])
+  @@index([userId, createdAt])
 }
