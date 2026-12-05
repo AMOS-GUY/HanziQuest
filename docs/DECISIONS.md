@@ -19,6 +19,21 @@ every commit of a pull request, and as an opt-in pre-commit hook (`npm run hooks
 - **Correction recorded with it:** the incident's file held a workspace endpoint URL, not an API
   key, so the earlier "revoked (401)" finding is withdrawn (SECURITY.md).
 
+**D-103 · End-to-end test accounts are disposable and removed by their own run.**
+Each Playwright run sets `E2E_RUN_ID`; `uniqueEmail` writes it into every address
+(`e2e-<run>-<label>-<ms>-<n>@hanziquest.test`), and the global teardown deletes that run's
+accounts through `npm run test-accounts` (`features/operations/test-accounts.ts`).
+
+- **Why:** 1,412 accounts had built up in the development database, 375 of them with staff roles.
+  Matching on the creation time alone could delete accounts from a run that is still going.
+- **Safety:** only the exact e2e address shape is selected. Pilot-tester invites are excluded
+  whatever the address. Hosted URLs and marked databases (staging, production) are refused. Each
+  batch is re-checked inside its transaction and writes one audit entry with a count (no
+  addresses). Learning data goes through the existing cascades; audit entries, reviews, feedback
+  and handwriting samples keep a cleared user link, as with self-deletion.
+- **Historical accounts:** `npm run test-accounts` is a dry run; deleting them with `--apply` is
+  left to the owner.
+
 **D-102 · Dependabot skips TypeScript majors and `@types/node` above the runtime's major.**
 TypeScript 7 is outside typescript-eslint's supported range, and `@types/node` must match Node 24
 (CI, Docker, guides). Both ignores are in `.github/dependabot.yml` with the condition for lifting

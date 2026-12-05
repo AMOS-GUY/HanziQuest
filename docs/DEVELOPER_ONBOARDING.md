@@ -131,6 +131,26 @@ npx playwright install chromium   # once
 npm run build && npx playwright test
 ```
 
+**Test accounts (D-103):**
+
+- **Your admin:** `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` in your `.env`, then `npm run db:seed`.
+  The seed creates the account once (SUPER_ADMIN and LEARNER) and never changes an existing
+  password. No test uses it: automated tests make their own accounts.
+- **Browser tests clean up after themselves.** Each run gets an id (`E2E_RUN_ID`), and every
+  account it registers is `e2e-<run>-<label>-<ms>-<n>@hanziquest.test`. When the run ends, the
+  teardown deletes that run's accounts and their learning data. Set `E2E_KEEP_ACCOUNTS=1` to keep
+  them for debugging a failure. Passwords are random per test and never stored or printed.
+- **Older leftovers:** `npm run test-accounts` counts e2e accounts older than 6 hours (dry
+  run). Add `--apply` to delete them. It refuses any database that isn't local or carries a
+  deployment marker, prints counts only, and never selects the seeded admin, hand-made accounts,
+  pilot testers or any address that isn't the exact e2e shape.
+- **Hand-made accounts** (for example a collaborator's dev-test learner) are never deleted
+  automatically. Review them by hand: list accounts that aren't e2e-shaped, check their last
+  activity, and ask whoever made them before deleting one through the app's account deletion.
+- **Integration tests** use their own database (`TEST_DATABASE_URL`), recreated on every run.
+- **Notes with passwords** for hand-made local accounts belong in `.local/` (git-ignored; the
+  secret check also refuses any tracked `.local/` file), never in the repository.
+
 **What GitHub CI runs on every PR** (`verify` and `docker`):
 
 - the dependency audit and migration safety checks;
