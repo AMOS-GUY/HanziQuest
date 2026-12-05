@@ -17,6 +17,7 @@ Character and word pages show each syllable's citation-tone contour. The contour
 With neither, nothing is shown, so audio never blocks learning. Nothing plays by itself.
 
 No audio files were added or generated, no external speech service is called, and speech recognition isn't used. Recordings remain a content gap: they need a licensed source and the owner's approval (D-060 rules apply to them as content).
+
 ## 2026-12-05 — HanziQuest V3
 
 **D-093 · The character library runs in SQL.** Search (hanzi, pinyin with or without tones, v
