@@ -1,6 +1,17 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Flame, PartyPopper, PenLine, RefreshCcw, Target } from "lucide-react";
+import {
+  ArrowRight,
+  CheckCircle2,
+  Circle,
+  Flag,
+  Flame,
+  ListChecks,
+  PartyPopper,
+  PenLine,
+  RefreshCcw,
+  Target,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { ProgressBar } from "@/components/ui/progress-bar";
@@ -11,6 +22,7 @@ import { nextReviewText } from "@/features/progress/next-review";
 import { getProgressSummary } from "@/features/progress/queries";
 import { getPracticeSuggestions } from "@/features/learning/library";
 import { levelForXp } from "@/features/progress/levels";
+import { challengeProgress, getDayAndWeek, todaysPlan } from "@/features/learning/plan";
 
 export const metadata: Metadata = { title: "Home" };
 
@@ -34,18 +46,29 @@ function greeting(timezone: string) {
 
 export default async function HomePage() {
   const user = await requireUser();
-  const [{ next, completed, total }, summary, weak] = await Promise.all([
+  const timezone = user.profile?.timezone ?? "UTC";
+  const [{ next, completed, total }, summary, weak, dayAndWeek] = await Promise.all([
     getLearnerPath(user.id),
     getProgressSummary(prisma, user.id),
     getPracticeSuggestions(prisma, user.id, 5),
+    getDayAndWeek(prisma, user.id, timezone),
   ]);
+  const plan = todaysPlan({
+    dueNow: summary.dueNow,
+    reviewsToday: dayAndWeek.today.reviews,
+    nextLesson: next ? { id: next.id, title: next.title } : null,
+    lessonsToday: dayAndWeek.today.lessons,
+    needsWork: weak.length,
+    goalMet: summary.today.goalMet,
+  });
+  const challenges = challengeProgress(dayAndWeek.week);
   const name = user.profile?.displayName ?? user.name ?? "learner";
 
   return (
     <div className="flex flex-col gap-6">
       <section>
         <h1 className="text-3xl font-black">
-          {greeting(user.profile?.timezone ?? "UTC")}, {name}
+          {greeting(timezone)}, {name}
         </h1>
         <p className="text-muted-foreground">
           Level {levelForXp(summary.xpTotal).level} · Ready to write some characters?
@@ -89,6 +112,52 @@ export default async function HomePage() {
           </div>
         </Card>
       )}
+
+      {total > 0 ? (
+        <Card className="flex flex-col gap-3">
+          <div className="flex items-center gap-2">
+            <ListChecks className="text-primary size-5" aria-hidden />
+            <CardTitle className="text-base">Today&apos;s plan</CardTitle>
+            <span className="text-muted-foreground ml-auto text-sm font-bold">
+              {plan.filter((s) => s.done).length}/{plan.length} done
+            </span>
+          </div>
+          <ol className="flex flex-col gap-1" aria-label="Today's plan">
+            {plan.map((step) => {
+              const Icon = step.done ? CheckCircle2 : Circle;
+              const body = (
+                <>
+                  <Icon
+                    className={step.done ? "text-primary size-5" : "text-muted-foreground size-5"}
+                    aria-hidden
+                  />
+                  <span
+                    className={step.done ? "text-muted-foreground line-through" : "font-semibold"}
+                  >
+                    {step.label}
+                  </span>
+                  <span className="sr-only">{step.done ? " (done)" : " (to do)"}</span>
+                </>
+              );
+              return (
+                <li key={step.key}>
+                  {step.href && !step.done ? (
+                    <Link
+                      href={step.href}
+                      className="hover:bg-surface-muted flex min-h-11 items-center gap-2 rounded-xl px-2"
+                    >
+                      {body}
+                      <ArrowRight className="ml-auto size-4" aria-hidden />
+                    </Link>
+                  ) : (
+                    <div className="flex min-h-11 items-center gap-2 px-2">{body}</div>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </Card>
+      ) : null}
 
       <section aria-label="Today" className="grid gap-3 sm:grid-cols-2">
         <Card className="flex flex-col gap-3">
@@ -168,6 +237,33 @@ export default async function HomePage() {
             </Button>
           </div>
         </Card>
+      ) : null}
+      {total > 0 ? (
+        <section aria-labelledby="this-week">
+          <h2 id="this-week" className="mb-1 flex items-center gap-2 text-xl font-extrabold">
+            <Flag className="size-5" aria-hidden /> This week
+          </h2>
+          <p className="text-muted-foreground mb-3 text-sm">
+            Challenges reset every Monday. They are just for you: no XP or rewards.
+          </p>
+          <ul className="grid gap-3 sm:grid-cols-3">
+            {challenges.map((c) => (
+              <li key={c.key}>
+                <Card className="flex h-full flex-col gap-2 p-4">
+                  <p className="flex items-center gap-2 font-bold">
+                    {c.done ? <CheckCircle2 className="text-primary size-5" aria-hidden /> : null}
+                    {c.title}
+                    {c.done ? <span className="sr-only"> (done)</span> : null}
+                  </p>
+                  <ProgressBar value={c.value} max={c.target} label={c.title} />
+                  <p className="text-muted-foreground text-sm">
+                    {c.value}/{c.target} {c.unit}
+                  </p>
+                </Card>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
     </div>
   );
