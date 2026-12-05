@@ -25,6 +25,9 @@ export const INVITE_PORT = PORT + 1;
  */
 export default defineConfig({
   testDir: "tests/e2e",
+  // D-103: every run tags its accounts and deletes them afterwards (E2E_KEEP_ACCOUNTS=1 keeps them).
+  globalSetup: "./tests/e2e/global-setup.ts",
+  globalTeardown: "./tests/e2e/global-teardown.ts",
   fullyParallel: false,
   // One local `next start` serves every worker; more workers than this mostly measure CPU
   // contention (bcrypt cost 12 on every sign-up) rather than the app.

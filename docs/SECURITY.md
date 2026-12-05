@@ -396,7 +396,8 @@ incident's pattern) still fails `verify`.
   with a password for a non-local host; values for `AUTH_SECRET`, `NEXTAUTH_SECRET` and
   `ERASURE_LEDGER_KEY`.
 - **File names refused:** `.env*` (except `.env.example` and `.env.staging.example`), `*.env`,
-  `secrets.*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*` and similar, `.npmrc`, `.netrc`.
+  `secrets.*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*` and similar, `.npmrc`, `.netrc`, and
+  anything under `.local/` (local notes, including dev-account passwords).
 - **Placeholders pass:** empty values, `REPLACE_ME`, `CHANGE_ME`, `${…}`, `<…>` and values containing
   "example", "placeholder" or "dummy".
 - **Checked:** the current tree passes, and the guard flags commit `779701850` on three counts

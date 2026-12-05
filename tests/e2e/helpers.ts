@@ -2,8 +2,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, type Page } from "@playwright/test";
 
+/**
+ * A disposable account address. The shape is what `npm run test-accounts` and the teardown
+ * recognise (D-103, `features/operations/test-accounts.ts`); keep them in step.
+ */
 export function uniqueEmail(project: string) {
-  return `e2e-${project}-${Date.now()}-${Math.floor(Math.random() * 1e6)}@hanziquest.test`;
+  const run = process.env.E2E_RUN_ID ? `${process.env.E2E_RUN_ID}-` : "";
+  const label =
+    project
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, "-")
+      .slice(0, 40) || "test";
+  return `e2e-${run}${label}-${Date.now()}-${Math.floor(Math.random() * 1e6)}@hanziquest.test`;
 }
 
 /** Throwaway credential for a local/CI test database only. */

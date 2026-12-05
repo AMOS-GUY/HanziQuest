@@ -73,7 +73,7 @@ export const RULES = [
 
 /** File names that must never be committed. */
 const FORBIDDEN_FILE =
-  /(^|\/)(\.env(\.[^/]*)?|[^/]*\.env|secrets?\.[^/]+|[^/]*\.(pem|p12|pfx|key)|id_(rsa|ed25519|ecdsa)[^/]*|\.npmrc|\.netrc)$/i;
+  /(^|\/)(\.env(\.[^/]*)?|[^/]*\.env|secrets?\.[^/]+|[^/]*\.(pem|p12|pfx|key)|id_(rsa|ed25519|ecdsa)[^/]*|\.npmrc|\.netrc)$|^\.local\//i;
 const ALLOWED_FILE = /(^|\/)\.env(\.staging)?\.example$/;
 
 /** This file and its tests describe the patterns, so they are not scanned for them. */
