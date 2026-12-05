@@ -317,6 +317,14 @@ Target public beta: **2026-12-08**.
 - [x] Full local run on `main` at `6bfd4e6`: lint, format, typecheck, unit (427), integration (295), build, e2e (66 passed, 32 skipped as designed). After #36 and #93: install, lint, format, typecheck and unit locally; the rest in CI
 - [ ] Owner decisions: #50, #51, #52, #53, #54, #64 (recommendations given), and the collaborator's #69
 
+### Offline review rounds (2026-12-06, D-104)
+
+- [x] Download the current review round on `/review` (starts the `REVIEW` session online); write it from `/offline/review` without a connection; attempts sync through the outbox and the server grades and replays them
+- [x] Offline home: the downloaded round, results waiting to sync ("Sync now"), and results the server refused (with "Remove"); the sync pill says "Synced" only after a confirmed upload
+- [x] Integration tests (5): online/offline equivalence of schedule and XP, duplicate and parallel re-uploads, two devices out of order, attempts before the download, rounds finished online
+- [x] E2E (`offline-review.spec.ts`, desktop): download, go offline, write the round, reconnect, the characters are no longer due; passed 3/3 repeated runs
+- [ ] Not offline yet: starting a new review round, practice checks, pronunciation, the character library. Rounds are fixed at download time; characters that become due later need a fresh download online
+
 ## Session log
 
 ### 2026-11-10 — Session 1 (M0 + M1)
