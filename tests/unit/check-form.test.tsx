@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const submit = vi.fn(async (_input: unknown) => ({}));
+const submit = vi.fn<(input: unknown) => Promise<object>>(async () => ({}));
 vi.mock("@/features/assessment/practice-check-actions", () => ({
   submitCheckAction: (input: unknown) => submit(input),
 }));
