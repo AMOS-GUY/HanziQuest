@@ -320,8 +320,32 @@ and suspended accounts get a real 404.
   No other secrets were found. The repository has no Actions secrets.
 - **History:** not rewritten. That would need a force-push, which project rules forbid, and it
   can't remove GitHub's PR refs. Since the key is revoked, the leftover commit is harmless.
-- **Open:** turn on GitHub secret scanning and push protection. That is a repository setting the
-  owner controls.
+- **Follow-up, 2026-12-06:** the owner turned on GitHub secret scanning and push protection.
+  Checked through the API (`security_and_analysis`): `secret_scanning` and
+  `secret_scanning_push_protection` are both `enabled`. `secret_scanning_non_provider_patterns`
+  and `secret_scanning_validity_checks` stay disabled.
+
+## Secret scanning
+
+| Setting                                | State (checked 2026-12-06) |
+| -------------------------------------- | -------------------------- |
+| Secret scanning                        | enabled                    |
+| Push protection                        | enabled                    |
+| Non-provider patterns, validity checks | disabled                   |
+| Alerts (any state)                     | 0                          |
+
+- **No alerts so far.** The known DashScope key from the incident above (commit `779701850`, in
+  the PR #82 history, no longer valid) has not been flagged. Either GitHub doesn't detect that key
+  format, or its first scan of the existing history hadn't finished. The scan-history API needs
+  GitHub Advanced Security, which this repository doesn't have, so which of the two it is can't be
+  confirmed. Our own full scan of the history (above) found nothing else.
+- **Alerts:** anyone working on the repository (people or AI agents) reports new alerts to the
+  owner. Only the owner dismisses or resolves an alert. The fix for a real secret is to revoke it
+  at the provider, not to dismiss the alert.
+- **Push protection:** if a push is blocked, remove the secret from the commits and push again.
+  Never bypass the block without the owner's approval.
+- **Prevention:** `*.env` and `secrets.*` are git-ignored. Stage files by path, and check
+  `git status` before committing.
 
 ## Reporting
 

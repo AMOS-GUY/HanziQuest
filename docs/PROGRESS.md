@@ -306,7 +306,7 @@ Target public beta: **2026-12-08**.
 - [x] Word list in SQL with pagination (D-098)
 - [x] Offline acceptance for V3: pages fall back offline; an interrupted practice check keeps its answers and submits after reconnecting; offline writing syncs into the library and Home (D-099)
 - [x] Admin lessons list: title search, status filters, readiness from the content-quality rule (D-100)
-- [ ] Owner: turn on secret scanning and push protection (Settings → Code security)
+- [x] Owner turned on secret scanning and push protection (2026-12-06). Verified enabled; 0 alerts (SECURITY.md, "Secret scanning")
 
 ## Session log
 
