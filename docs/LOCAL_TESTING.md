@@ -10,6 +10,12 @@ path to a working app.
 **Checked on 2026-12-05:** a fresh clone on Windows 11 with Node 24. The CI workflow
 `local-install.yml` repeats the same steps on fresh Windows, macOS and Linux machines.
 
+**Releases:** `pilot-testing-v2` (current) adds the Characters and Words lists with search,
+saved words, "needs work" practice and new Progress figures; its release notes on GitHub list
+what to look at. Already on v1? Follow section 4 to update: it applies the one new database
+migration and keeps your progress. Report what you find to the owner, who keeps
+`docs/PILOT_FEEDBACK_BACKLOG.md` (no personal data).
+
 ## 1. What you need
 
 - **Git** and **Node.js 24** (any 24.x; `node -v` shows it). The app accepts 20.19 or later, but

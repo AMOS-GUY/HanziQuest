@@ -282,8 +282,10 @@ Target public beta: **2026-12-08**.
 
 - [x] Batch 1 (`feat/learner-library`): character library with search (hanzi, pinyin with or without tones, meaning) and filters (new, learning, familiar, mastered, due, needs work); word list with search; per-character writing history (recall, technique and guided kept apart); "needs work" suggestions on Home (D-090). Read-only, no migration
 - [x] Batch 1 merged: PR #77 (`7fca555`)
+- [x] Batch 2 merged: PR #78 (`9206e7c`). Batch 3 merged: PR #79 (`6e63a11`). Batch 4 merged: PR #80 (`695a9d8`)
 - [x] Batch 2 (`feat/progress-analytics`): six-week activity calendar, XP per week, recall accuracy over 30 days (all and review rounds), lessons done, learner levels derived from total XP (no new rewards). Study time deliberately not shown (device durations aren't trustworthy)
 - [x] Batch 3 (`feat/saved-words`): saved words on the word page, Saved filter with count on the word list (D-091, migration `20261205095010_saved_words`, expand-only)
+- [x] Pilot: release notes for `pilot-testing-v2`, `docs/PILOT_FEEDBACK_BACKLOG.md` (structured, no personal data), LOCAL_TESTING note
 - [x] Batch 4 (`feat/weak-practice`): `/practice/weak`, a round of up to 8 "needs work" characters written from memory (weakest first), started from Home or the library filter. Sessionless practice like a character page, so the XP caps and the "only a due review advances the schedule" rule apply unchanged
 - [ ] Later: quests and weekly challenges (need an XP decision), opt-in leaderboards (need owner privacy approval). Admin completeness checks already exist (`/admin/content-quality`)
 
