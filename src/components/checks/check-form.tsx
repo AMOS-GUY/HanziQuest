@@ -1,12 +1,37 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { submitCheckAction } from "@/features/assessment/practice-check-actions";
 import type { PublicQuestion } from "@/features/assessment/practice-check-rules";
 import { cn } from "@/lib/utilities/cn";
+
+/** Shown when the submission can't reach the server; the answers stay on the page. */
+export const CHECK_OFFLINE_MESSAGE =
+  "Couldn't reach HanziQuest, so nothing was submitted. Your answers are still here: check your connection and submit again.";
+
+/** Answers in progress survive a reload (the server keeps the open check, D-099). */
+function storageKey(checkId: string) {
+  return `hq-check-answers:${checkId}`;
+}
+
+function restoreAnswers(checkId: string, count: number): (number | null)[] {
+  const empty = Array.from({ length: count }, () => null);
+  try {
+    const saved: unknown = JSON.parse(sessionStorage.getItem(storageKey(checkId)) ?? "null");
+    if (
+      Array.isArray(saved) &&
+      saved.length === count &&
+      saved.every((a) => a === null || (Number.isInteger(a) && a >= 0 && a < 8))
+    )
+      return saved as (number | null)[];
+  } catch {
+    // Storage unavailable or corrupt: start empty.
+  }
+  return empty;
+}
 
 /**
  * Answers one practice check (V3 D). The browser only has prompts and option texts; the server
@@ -23,6 +48,23 @@ export function CheckForm({
 }) {
   const router = useRouter();
   const [answers, setAnswers] = useState<(number | null)[]>(() => questions.map(() => null));
+  // Restored after hydration, so server and client render the same first frame.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time restore from storage
+    setAnswers(restoreAnswers(checkId, questions.length));
+  }, [checkId, questions.length]);
+
+  function choose(question: number, option: number) {
+    setAnswers((current) => {
+      const next = current.map((v, k) => (k === question ? option : v));
+      try {
+        sessionStorage.setItem(storageKey(checkId), JSON.stringify(next));
+      } catch {
+        // Private mode or full storage: answers still live on the page.
+      }
+      return next;
+    });
+  }
   const [left, setLeft] = useState(secondsLeft);
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
@@ -38,9 +80,25 @@ export function CheckForm({
   function submit() {
     setError(undefined);
     startTransition(async () => {
-      const r = await submitCheckAction({ checkId, answers });
+      let r: { error?: string };
+      try {
+        r = await submitCheckAction({ checkId, answers });
+      } catch (e) {
+        // A redirect or not-found from the server is navigation, not a failure.
+        unstable_rethrow(e);
+        // Offline or the request failed: keep the form (and the answers) instead of the error page.
+        setError(CHECK_OFFLINE_MESSAGE);
+        return;
+      }
       if (r.error) setError(r.error);
-      else router.refresh();
+      else {
+        try {
+          sessionStorage.removeItem(storageKey(checkId));
+        } catch {
+          // Nothing to clean up.
+        }
+        router.refresh();
+      }
     });
   }
 
@@ -97,7 +155,7 @@ export function CheckForm({
                         name={`q${i}`}
                         className="accent-primary size-4"
                         checked={answers[i] === j}
-                        onChange={() => setAnswers((a) => a.map((v, k) => (k === i ? j : v)))}
+                        onChange={() => choose(i, j)}
                       />
                       <span
                         lang={o.isHanzi ? "zh" : undefined}
