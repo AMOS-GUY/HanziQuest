@@ -14,8 +14,7 @@ passes.
 
 ## Before the sprint starts (owner)
 
-1. **Secret scanning and push protection.** Turn on both (Settings → Code security). The
-   2026-12-05 incident (SECURITY.md) would have been blocked at push time.
+1. ~~**Secret scanning and push protection.**~~ Done on 2026-12-06 and verified (SECURITY.md).
 2. **Anesu's PR #69.** "Admin Panel UI with TanStack and Recharts" is open since before V1, and it
    adds two dependencies. Decide whether to review, rebase or close it. Agents won't touch it
    without your decision.
