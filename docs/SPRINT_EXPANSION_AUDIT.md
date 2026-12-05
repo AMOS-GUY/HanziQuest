@@ -105,7 +105,19 @@ code plus tests; "ideas" are not implemented.
 | #79 | `6e63a11` | Saved words (D-091, migration `20261205095010_saved_words`)                   |
 | #80 | `695a9d8` | Weak-character practice round (`/practice/weak`)                              |
 
-## Additional ideas: assessment (none implemented)
+## Delivered in V3 (2026-12-05)
+
+| PR  | Content                                                                                    |
+| --- | ------------------------------------------------------------------------------------------ |
+| #82 | Fresh test database per integration run (D-092); character library in SQL (D-093)          |
+| #83 | Review rounds most at-risk first, review dashboard, round summary (D-094)                  |
+| #84 | Today's plan and reward-free weekly challenges on Home (D-095)                             |
+| #85 | Tone shapes and Listen: recordings first, labelled device voice (D-096)                    |
+| #86 | Practice checks: server-scored multiple choice incl. tones, not an exam (D-097, new table) |
+
+Blocked or deferred work, with first steps: `docs/V3_PROPOSALS.md`.
+
+## Additional ideas: assessment (before V3; see V3 above for what changed)
 
 | Idea                            | Fits the architecture?                               | Blocker                                                                          | Verdict                      |
 | ------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------- |

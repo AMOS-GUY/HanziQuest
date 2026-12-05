@@ -289,6 +289,17 @@ Target public beta: **2026-12-08**.
 - [x] Batch 4 (`feat/weak-practice`): `/practice/weak`, a round of up to 8 "needs work" characters written from memory (weakest first), started from Home or the library filter. Sessionless practice like a character page, so the XP caps and the "only a due review advances the schedule" rule apply unchanged
 - [ ] Later: quests and weekly challenges (need an XP decision), opt-in leaderboards (need owner privacy approval). Admin completeness checks already exist (`/admin/content-quality`)
 
+### HanziQuest V3 (2026-12-05): proposals and gaps in `docs/V3_PROPOSALS.md`
+
+- [x] Quality: fresh integration test database per run (D-092); character library search, filters and pagination in SQL with equivalence tests (D-093). PR #82
+- [x] Reviews: rounds start with the most at-risk characters (ordering only, intervals unchanged, D-094); review dashboard (streak, 30-day remembered share, repeated mistakes); round summary of missed characters. PR #83
+- [x] Personal plan: Home "Today's plan" and three weekly challenges with no rewards (D-095). PR #84
+- [x] Pronunciation: tone contours from the pinyin; Listen plays recordings, else the device's Mandarin voice, clearly labelled (D-096). PR #85
+- [x] Practice checks: `/checks`, server-scored multiple choice (meaning, pinyin, character, tone), timed mode, results and history; no XP, not an exam (D-097, migration `20261205134919_practice_checks`). PR #86
+- [ ] Radicals and components: blocked on reviewed data (V3_PROPOSALS §1)
+- [ ] Formal practice exam: blocked by D-060 (§2). Challenge rewards, leaderboards, reminders: owner decisions (§3–5)
+- [ ] Admin editors for the above, offline use of the new pages: not started (§8)
+
 ## Session log
 
 ### 2026-11-10 — Session 1 (M0 + M1)

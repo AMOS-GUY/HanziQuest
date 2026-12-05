@@ -33,6 +33,24 @@ link a dispute if one was filed.
 
 _No reports received yet._
 
+## What to ask testers for `pilot-testing-v3`
+
+- Do review rounds start with the characters you find hard?
+- Is "Today's plan" useful, and is anything in it wrong for your day?
+- Do the tone shapes make sense? Does Listen appear on your device, and how does it sound?
+  (It is the device's computer voice: note the device and browser, not the voice's name.)
+- Are practice check questions fair? Is any question ambiguous or wrong?
+
+## Test checklist for `pilot-testing-v3`
+
+1. Update from v2 (section 4 of `LOCAL_TESTING.md`); confirm earlier progress is still there.
+2. Finish a lesson, then open Practice → Take a check: answer all 10, check the results page.
+3. Start a timed check and let the time run out; submit; it should say "over time".
+4. Open a character page: tone shapes under the character; Listen if the device has a voice.
+5. Home: Today's plan ticks a step after you do it (a lesson, a review round).
+6. Next day: Review shows the streak and what is due; the round summary lists missed characters.
+7. Characters: search `hao`, `hǎo` and `good`; page through with Next and Previous.
+
 ## What to ask testers for `pilot-testing-v2`
 
 - Does the Characters search find what you type, including pinyin without tones?
