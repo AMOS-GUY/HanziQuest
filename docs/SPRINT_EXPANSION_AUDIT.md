@@ -95,3 +95,27 @@ code plus tests; "ideas" are not implemented.
 - No invented Chinese data: library and word lists show only imported, published content.
 - New XP sources change the economy and the anti-farming caps: they need a decision entry
   before any quest pays XP.
+
+## Delivered in this sprint
+
+| PR  | Merge     | Content                                                                       |
+| --- | --------- | ----------------------------------------------------------------------------- |
+| #77 | `7fca555` | Character library, word list, writing history, needs-work suggestions (D-090) |
+| #78 | `9206e7c` | Progress: activity calendar, weekly XP, recall accuracy, learner levels       |
+| #79 | `6e63a11` | Saved words (D-091, migration `20261205095010_saved_words`)                   |
+| #80 | `695a9d8` | Weak-character practice round (`/practice/weak`)                              |
+
+## Additional ideas: assessment (none implemented)
+
+| Idea                            | Fits the architecture?                               | Blocker                                                                          | Verdict                      |
+| ------------------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------- | ---------------------------- |
+| Audio and listening exercises   | Yes (`Vocabulary.audioUrl`, exercise types)          | Needs licensed or recorded audio and a reviewer; no TTS service without approval | Wait for content             |
+| Radicals and decomposition      | Yes (`Character.radical`)                            | Only from verified data (sprint rule); radical data is unreviewed                | Wait for reviewed data       |
+| Character comparisons           | Yes (confusable pairs exist in M13 diagnostics)      | The pair groups await teacher review (M13 report)                                | Next after teacher review    |
+| Mock exams                      | Partly (placement engine)                            | HSK tags need an approved official list (D-060)                                  | Blocked on owner approval    |
+| Teacher and classroom           | Needs new roles, groups and privacy rules            | Owner product and privacy decisions                                              | Needs a design and decisions |
+| Bulk imports                    | Exists (admin import with validation and preview)    | —                                                                                | Done before the sprint       |
+| i18n                            | Possible (Next.js); all copy is inline English today | Large refactor; no translator                                                    | Later                        |
+| Daily quests, weekly challenges | Yes, but new XP sources change the economy           | A decision on XP sources and caps                                                | Needs a decision entry first |
+| Opt-in leaderboards             | Needs display names shown to others                  | Owner privacy approval (D-079 spirit)                                            | Blocked on owner approval    |
+| Reminders                       | Needs push or email                                  | A new external service needs owner approval                                      | Blocked on owner approval    |
