@@ -33,6 +33,7 @@ Each item lands as its own PR, with tests, through the required `verify` and `do
      by later work (for example, #51 and #52 overlap with the library and plan work).
    - Done when: each one is merged, or closed with a reason.
 3. **Offline review of downloaded lessons.**
+   - Plan: [OFFLINE_REVIEW_PLAN.md](OFFLINE_REVIEW_PLAN.md). Starts after the cleanup (items 1 and 2).
    - Review rounds for characters from downloaded lessons, through the existing offline attempt
      queue.
    - The server replays them in order. Offline time is bounded as in D-085, so a stale device never

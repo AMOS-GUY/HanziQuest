@@ -38,6 +38,7 @@ unprotected `main` and start the manual deploy and backup workflows.
 git clone https://github.com/AMOS-GUY/HanziQuest.git
 cd HanziQuest
 npm install          # also runs prisma generate
+npm run hooks:install  # secret check before every commit (SECURITY.md, "Secret guard")
 ```
 
 ## C. Your own database
