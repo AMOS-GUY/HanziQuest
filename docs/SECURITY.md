@@ -305,21 +305,30 @@ and suspended accounts get a real 404.
 | Minimisation  | No free text. Ink is not copied. Audit entries carry codes only. The queue shows no learner identifiers. Failure logs hold the error type only. |
 | Deletion      | Disputes are deleted with the learner's account. A reviewer's findings survive their account (reviewer cleared, role kept).                     |
 
-## Incident 2026-12-05: a third-party API key in a pull request
+## Incident 2026-12-05: a third-party credential file in a pull request
 
-- **What happened:** a local `secrets.env` holding a DashScope (Alibaba Model Studio) API key
-  was in the working folder. It belongs to a different project and is unrelated to HanziQuest.
+> **Correction, 2026-12-06.** This entry first said a DashScope API key was exposed and that it
+> was "revoked" because the provider answered HTTP 401. Both were wrong. A closer look at the file
+> (structure only, values not printed) shows its one line sets `DASHSCOPE_API_KEY` to a **URL**: a
+> Model Studio workspace endpoint in the cn-beijing region, whose host name carries the workspace
+> ID. It is not an `sk-` API key. The 401 came from sending that URL as a key, so it proved
+> nothing. No API key is known to have been exposed. The workspace ID was, and it stays readable
+> in PR #82's history. It isn't a credential on its own (calls need a key), but it identifies the
+> owner's workspace. It is not repeated in this repository.
+
+- **What happened:** a local `secrets.env` with a DashScope (Alibaba Model Studio) setting was in
+  the working folder. It belongs to a different project and is unrelated to HanziQuest.
   An automated `git add -A` committed it in the first commit of PR #82. The file was removed in
   the next commit, and the PR was squash-merged, so `main` never contained it. The commit is
   still reachable through the PR's history.
 - **Response:**
-  - the key no longer works: the provider rejects it (HTTP 401 in every region, checked 2026-12-05);
+  - ~~the key no longer works (HTTP 401)~~: invalid check, see the correction above;
   - `*.env` and `secrets.*` are git-ignored;
   - agents stage files by path, not with `git add -A`.
 - **Scan:** all commits on every branch, tag and PR head, PR and issue text, and recent CI logs.
   No other secrets were found. The repository has no Actions secrets.
 - **History:** not rewritten. That would need a force-push, which project rules forbid, and it
-  can't remove GitHub's PR refs. Since the key is revoked, the leftover commit is harmless.
+  can't remove GitHub's PR refs. The leftover commit exposes the workspace endpoint only (see the correction above).
 - **Follow-up, 2026-12-06:** the owner turned on GitHub secret scanning and push protection.
   Checked through the API (`security_and_analysis`): `secret_scanning` and
   `secret_scanning_push_protection` are both `enabled`. `secret_scanning_non_provider_patterns`
@@ -340,15 +349,16 @@ and suspended accounts get a real 404.
   here. The scan-history API (`/secret-scanning/scan-history`) needs GitHub Advanced Security,
   which this repository doesn't have (HTTP 404). GitHub's documentation gives no completion
   indicator or duration for the first scan of existing history on a public repository.
-- **The DashScope key can never raise an alert.** GitHub's supported-patterns list (checked
+- **DashScope values can never raise an alert.** GitHub's supported-patterns list (checked
   2026-12-06) has no DashScope or Model Studio key pattern. Its only Alibaba entry is the
   "Alibaba Cloud AccessKey ID" (`alibaba_cloud_access_key_id`, `alibaba_cloud_access_key_secret`).
   So:
-  - secret scanning will never alert on the exposed key from the incident above, even once the
-    historical scan finishes;
-  - push protection would not have blocked that key either.
-- **Known exposure, still visible:** that key is invalid (HTTP 401 at every DashScope endpoint,
-  checked 2026-12-05). It is still readable in PR #82's history (commit `779701850`). The history
+  - secret scanning will never alert on the incident's file, even once the historical scan
+    finishes;
+  - push protection would not block a DashScope key either. The secret guard below covers it.
+- **Known exposure, still visible:** a Model Studio workspace endpoint (not an API key; see the
+  correction in the incident above). It is still readable in PR #82's history (commit
+  `779701850`). The history
   is not rewritten: it would need a force-push and can't remove GitHub's PR refs, so it stays
   unless the owner decides otherwise.
 - **Our own scan is the evidence:** our full scan covered every commit on all branches, tags and
@@ -363,8 +373,40 @@ and suspended accounts get a real 404.
 - **Push protection:** if a push is blocked, remove the secret from the commits and push again.
   Never bypass the block without the owner's approval.
 - **Prevention:** `*.env` and `secrets.*` are git-ignored. Stage files by path, and check
-  `git status` before committing. Push protection covers only supported provider formats, so these
-  habits remain the main defence for keys like DashScope's.
+  `git status` before committing. Push protection covers only supported provider formats, so the
+  secret guard below and these habits are the defence for values like DashScope's.
+
+## Secret guard (D-101)
+
+`scripts/check-secrets.mjs` fills the gaps in GitHub's scanning. It is plain Node with no
+dependencies and never prints a matched value, only the file, line, commit and rule.
+
+| Where      | Command                                    | What it reads                                                                  |
+| ---------- | ------------------------------------------ | ------------------------------------------------------------------------------ |
+| CI         | `--all`, then `--range base..head` on a PR | every tracked file, then every added line of every commit in the PR (`verify`) |
+| Pre-commit | `--staged` (`.githooks/pre-commit`)        | staged changes; opt in once per clone with `npm run hooks:install`             |
+| By hand    | `npm run secrets:check`                    | every tracked file                                                             |
+
+Because the PR check reads each commit, a secret added and then removed inside a PR (the
+incident's pattern) still fails `verify`.
+
+- **Rules:** DashScope `sk-` keys; any value assigned to a `DASHSCOPE_*` variable; Model Studio
+  workspace endpoints (`ws-….maas.aliyuncs.com`); Alibaba AccessKey IDs; private key blocks; age
+  keys; GitHub, AWS, Google, Slack and Stripe live tokens; Neon `npg_` passwords; database URLs
+  with a password for a non-local host; values for `AUTH_SECRET`, `NEXTAUTH_SECRET` and
+  `ERASURE_LEDGER_KEY`.
+- **File names refused:** `.env*` (except `.env.example` and `.env.staging.example`), `*.env`,
+  `secrets.*`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `id_rsa*` and similar, `.npmrc`, `.netrc`.
+- **Placeholders pass:** empty values, `REPLACE_ME`, `CHANGE_ME`, `${…}`, `<…>` and values containing
+  "example", "placeholder" or "dummy".
+- **Checked:** the current tree passes, and the guard flags commit `779701850` on three counts
+  (the file name, the `DASHSCOPE_*` assignment and the workspace endpoint).
+- **A finding:** remove the value from every commit before pushing (amend or rebase your own
+  unpushed commits). If it was a real credential, revoke it at the provider. Don't edit the rules
+  to let a real secret through. Never skip the hook with `--no-verify` without the owner's
+  approval.
+- **Tests:** `tests/unit/check-secrets.test.ts` builds its fake secrets at run time, so the test
+  file holds none. Both files are excluded from the scan because they describe the patterns.
 
 ## Reporting
 

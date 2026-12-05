@@ -302,7 +302,7 @@ Target public beta: **2026-12-08**.
 
 ### Release-readiness pass (2026-12-05)
 
-- [x] Security: the DashScope key committed by accident in PR #82's first commit no longer works (the provider rejects it with 401 in every region). A scan of all history, branches, tags, PR heads, PR and issue text, and the last 60 CI logs found no other secrets. See SECURITY.md, "Incident 2026-12-05"
+- [x] Security: a `secrets.env` committed by accident in PR #82's first commit held a Model Studio workspace endpoint URL, not an API key (corrected 2026-12-06: the earlier "401, key revoked" check was invalid; see SECURITY.md). A scan of all history, branches, tags, PR heads, PR and issue text, and the last 60 CI logs found no other secrets. See SECURITY.md, "Incident 2026-12-05"
 - [x] Word list in SQL with pagination (D-098)
 - [x] Offline acceptance for V3: pages fall back offline; an interrupted practice check keeps its answers and submits after reconnecting; offline writing syncs into the library and Home (D-099)
 - [x] Admin lessons list: title search, status filters, readiness from the content-quality rule (D-100)

@@ -1,0 +1,4 @@
+#!/bin/sh
+# Opt-in hook (D-101): npm run hooks:install. Blocks a commit that stages a secret.
+# Values are never printed. CI runs the same check on every pull request.
+exec node scripts/check-secrets.mjs --staged
