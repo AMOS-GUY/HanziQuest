@@ -3,14 +3,16 @@
  * published curriculum data and the learner's own replayed mastery, schedules and attempt
  * results. Nothing here writes progress.
  */
-import type { PrismaClient } from "@/generated/prisma/client";
+import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import type { AttemptResult, MasteryLevel, PracticeMode } from "@/generated/prisma/enums";
 import { LEARNER_VISIBLE_LESSON } from "@/features/curriculum/visibility";
 import {
-  matchesFilter,
+  HAN,
   matchesQuery,
+  NEEDS_WORK_MIN_ATTEMPTS,
+  NEEDS_WORK_RECALL_RATE,
   needsWork,
-  weaknessScore,
+  pinyinKey,
   type LibraryFilter,
 } from "./library-rules";
 
@@ -29,90 +31,189 @@ export interface LibraryCharacter {
   techniqueNeedsWork: boolean;
 }
 
+/** Characters per library page. */
+export const LIBRARY_PAGE_SIZE = 60;
+
+export interface LibraryPage {
+  /** Characters the learner can see, before search and filter. */
+  total: number;
+  /** Characters matching the search and filter (all pages). */
+  matched: number;
+  page: number;
+  pageCount: number;
+  characters: LibraryCharacter[];
+}
+
+const TONED = "āáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜüĀÁǍÀĒÉĚÈĪÍǏÌŌÓǑÒŪÚǓÙǕǗǙǛÜ";
+const PLAIN = "aaaaeeeeiiiioooouuuuuuuuuAAAAEEEEIIIIOOOOUUUUUUUUU";
+
+/** SQL twin of `pinyinKey` (library-rules.ts): tone marks and ü dots off, v → u, letters only. */
+function sqlPinyinKey(column: Prisma.Sql) {
+  return Prisma.sql`regexp_replace(replace(lower(translate(${column}, ${TONED}, ${PLAIN})), 'v', 'u'), '[^a-z]', '', 'g')`;
+}
+
+/** SQL twin of `matchesQuery`. Search terms are bound parameters and compared literally. */
+function searchCondition(query: string): Prisma.Sql {
+  const q = query.trim();
+  if (!q) return Prisma.sql`TRUE`;
+  const han = [...q].filter((ch) => HAN.test(ch));
+  if (han.length > 0)
+    return Prisma.sql`EXISTS (SELECT 1 FROM unnest(${han}::text[]) AS h(ch) WHERE strpos(c.hanzi, h.ch) > 0)`;
+  const key = pinyinKey(q);
+  const meaning = Prisma.sql`strpos(lower(c.meaning), ${q.toLowerCase()}) > 0`;
+  if (!key) return meaning;
+  return Prisma.sql`(
+    strpos(${sqlPinyinKey(Prisma.sql`c.pinyin`)}, ${key}) > 0
+    OR EXISTS (SELECT 1 FROM unnest(c."pinyinAlternatives") AS a(p) WHERE strpos(${sqlPinyinKey(Prisma.sql`a.p`)}, ${key}) > 0)
+    OR ${meaning}
+  )`;
+}
+
+/** SQL twin of `matchesFilter` and `needsWork` (D-090). Fixed fragments only. */
+function filterCondition(filter: LibraryFilter): Prisma.Sql {
+  switch (filter) {
+    case "all":
+      return Prisma.sql`TRUE`;
+    case "not-started":
+      return Prisma.sql`(m.level IS NULL OR m.level = 'NEW')`;
+    case "learning":
+      return Prisma.sql`m.level = 'LEARNING'`;
+    case "familiar":
+      return Prisma.sql`m.level = 'FAMILIAR'`;
+    case "mastered":
+      return Prisma.sql`m.level = 'MASTERED'`;
+    case "due":
+      return Prisma.sql`m.due`;
+    case "needs-work":
+      return Prisma.sql`(m.level IS NOT NULL AND m.level <> 'MASTERED'
+        AND m."independentAttempts" >= ${NEEDS_WORK_MIN_ATTEMPTS}
+        AND (m."independentSuccesses"::float8 / m."independentAttempts" < ${NEEDS_WORK_RECALL_RATE}
+             OR m."lastTechniqueOk" = false))`;
+  }
+}
+
+interface LibraryRow {
+  id: string;
+  hanzi: string;
+  pinyin: string;
+  meaning: string;
+  strokeCount: number | null;
+  lessonId: string;
+  lessonTitle: string;
+  level: MasteryLevel | null;
+  independentAttempts: number | null;
+  independentSuccesses: number | null;
+  lastTechniqueOk: boolean | null;
+  due: boolean;
+  matched: bigint;
+  total: bigint;
+}
+
 /**
- * Every character introduced by a lesson the learner can see, in curriculum order, with the
- * learner's own state. The curriculum is small (one HSK 1 starter set), so filtering happens in
- * memory after one query per table; at several thousand characters this should move into SQL.
+ * Every character introduced by a lesson the learner can see, in curriculum order (the first
+ * visible lesson that introduces it), with the learner's own state. Search, status filters,
+ * ordering and pagination run in one SQL statement (V3 H-b), so only one page leaves the
+ * database. The visibility joins mirror `LEARNER_VISIBLE_LESSON`; an integration test checks
+ * they agree, and that results equal the pure rules in library-rules.ts.
  */
 export async function getCharacterLibrary(
   prisma: PrismaClient,
   userId: string,
-  options: { query?: string; filter?: LibraryFilter; now?: Date } = {},
-): Promise<{ total: number; characters: LibraryCharacter[] }> {
+  options: {
+    query?: string;
+    filter?: LibraryFilter;
+    now?: Date;
+    page?: number;
+    pageSize?: number;
+    order?: "curriculum" | "weakness";
+  } = {},
+): Promise<LibraryPage> {
   const now = options.now ?? new Date();
+  const pageSize = Math.min(Math.max(Math.trunc(options.pageSize ?? LIBRARY_PAGE_SIZE), 1), 500);
+  const page = Math.max(1, Math.trunc(options.page ?? 1) || 1);
+  const order =
+    options.order === "weakness"
+      ? Prisma.sql`(1 - COALESCE(m."independentSuccesses"::float8 / NULLIF(m."independentAttempts", 0), 1)
+          + CASE WHEN m."lastTechniqueOk" = false THEN 0.25 ELSE 0 END) DESC, m.lvl, m.upos, m.lpos, m.cpos, m."lessonId", m.id`
+      : Prisma.sql`m.lvl, m.upos, m.lpos, m.cpos, m."lessonId", m.id`;
+
+  const rows = await prisma.$queryRaw<LibraryRow[]>`
+    WITH visible AS (
+      SELECT DISTINCT ON (lc."characterId")
+        lc."characterId" AS id, l.id AS "lessonId", l.title AS "lessonTitle",
+        hl.level AS lvl, u.position AS upos, l.position AS lpos, lc.position AS cpos
+      FROM "LessonCharacter" lc
+      JOIN "Lesson" l ON l.id = lc."lessonId" AND l.status = 'PUBLISHED'
+      JOIN "Unit" u ON u.id = l."unitId"
+      JOIN "HSKLevel" hl ON hl.id = u."levelId"
+      JOIN "Curriculum" cu ON cu.id = hl."curriculumId" AND cu.status = 'PUBLISHED'
+      WHERE lc."isNew"
+      ORDER BY lc."characterId", hl.level, u.position, l.position, lc.position, l.id
+    ),
+    joined AS (
+      SELECT v.*, c.hanzi, c.pinyin, c.meaning, c."strokeCount",
+        m.level, m."independentAttempts", m."independentSuccesses", m."lastTechniqueOk",
+        (s."dueAt" IS NOT NULL AND s."dueAt" <= ${now}) AS due
+      FROM visible v
+      JOIN "Character" c ON c.id = v.id
+      LEFT JOIN "CharacterMastery" m ON m."characterId" = v.id AND m."userId" = ${userId}
+      LEFT JOIN "ReviewSchedule" s ON s."characterId" = v.id AND s."userId" = ${userId}
+      WHERE ${searchCondition(options.query ?? "")}
+    )
+    SELECT m.id, m.hanzi, m.pinyin, m.meaning, m."strokeCount", m."lessonId", m."lessonTitle",
+      m.level::text AS level, m."independentAttempts", m."independentSuccesses",
+      m."lastTechniqueOk", m.due,
+      count(*) OVER () AS matched, (SELECT count(*) FROM visible) AS total
+    FROM joined m
+    WHERE ${filterCondition(options.filter ?? "all")}
+    ORDER BY ${order}
+    LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`;
+
+  // Past the last page (a stale link): show the first page instead of "nothing matches".
+  if (rows.length === 0 && page > 1)
+    return getCharacterLibrary(prisma, userId, { ...options, page: 1 });
+  const matched = rows[0] ? Number(rows[0].matched) : 0;
+  const total = rows[0] ? Number(rows[0].total) : await countVisibleCharacters(prisma);
+  return {
+    total,
+    matched,
+    page,
+    pageCount: Math.max(1, Math.ceil(matched / pageSize)),
+    characters: rows.map((r) => {
+      const m =
+        r.level === null
+          ? null
+          : {
+              level: r.level,
+              independentAttempts: r.independentAttempts ?? 0,
+              independentSuccesses: r.independentSuccesses ?? 0,
+              lastTechniqueOk: r.lastTechniqueOk,
+            };
+      return {
+        id: r.id,
+        hanzi: r.hanzi,
+        pinyin: r.pinyin,
+        meaning: r.meaning,
+        strokeCount: r.strokeCount,
+        lesson: { id: r.lessonId, title: r.lessonTitle },
+        level: r.level,
+        due: r.due,
+        needsWork: needsWork(m),
+        recall: { attempts: m?.independentAttempts ?? 0, successes: m?.independentSuccesses ?? 0 },
+        techniqueNeedsWork: r.lastTechniqueOk === false,
+      };
+    }),
+  };
+}
+
+/** Characters introduced by visible lessons (for an empty result page). */
+async function countVisibleCharacters(prisma: PrismaClient) {
   const rows = await prisma.lessonCharacter.findMany({
     where: { isNew: true, lesson: LEARNER_VISIBLE_LESSON },
-    orderBy: [
-      { lesson: { unit: { level: { level: "asc" } } } },
-      { lesson: { unit: { position: "asc" } } },
-      { lesson: { position: "asc" } },
-      { position: "asc" },
-    ],
-    select: {
-      lesson: { select: { id: true, title: true } },
-      character: {
-        select: {
-          id: true,
-          hanzi: true,
-          pinyin: true,
-          pinyinAlternatives: true,
-          meaning: true,
-          strokeCount: true,
-        },
-      },
-    },
+    distinct: ["characterId"],
+    select: { characterId: true },
   });
-  const seen = new Set<string>();
-  const unique = rows.filter((r) => !seen.has(r.character.id) && (seen.add(r.character.id), true));
-  const ids = unique.map((r) => r.character.id);
-
-  const [masteries, dueRows] = await Promise.all([
-    prisma.characterMastery.findMany({
-      where: { userId, characterId: { in: ids } },
-      select: {
-        characterId: true,
-        level: true,
-        independentAttempts: true,
-        independentSuccesses: true,
-        lastTechniqueOk: true,
-      },
-    }),
-    prisma.reviewSchedule.findMany({
-      where: { userId, characterId: { in: ids }, dueAt: { lte: now } },
-      select: { characterId: true },
-    }),
-  ]);
-  const masteryById = new Map(masteries.map((m) => [m.characterId, m]));
-  const dueIds = new Set(dueRows.map((d) => d.characterId));
-
-  const all = unique.map<LibraryCharacter>(({ lesson, character }) => {
-    const m = masteryById.get(character.id) ?? null;
-    return {
-      id: character.id,
-      hanzi: character.hanzi,
-      pinyin: character.pinyin,
-      meaning: character.meaning,
-      strokeCount: character.strokeCount,
-      lesson,
-      level: m?.level ?? null,
-      due: dueIds.has(character.id),
-      needsWork: needsWork(m),
-      recall: {
-        attempts: m?.independentAttempts ?? 0,
-        successes: m?.independentSuccesses ?? 0,
-      },
-      techniqueNeedsWork: m?.lastTechniqueOk === false,
-    };
-  });
-
-  const query = options.query ?? "";
-  const filter = options.filter ?? "all";
-  const characters = all.filter(
-    (c, i) =>
-      matchesQuery(unique[i]!.character, query) &&
-      matchesFilter({ mastery: masteryById.get(c.id) ?? null, due: c.due }, filter),
-  );
-  return { total: all.length, characters };
+  return rows.length;
 }
 
 /**
@@ -125,19 +226,13 @@ export async function getPracticeSuggestions(
   limit = 5,
   now: Date = new Date(),
 ): Promise<LibraryCharacter[]> {
-  const { characters } = await getCharacterLibrary(prisma, userId, { filter: "needs-work", now });
-  const score = (c: LibraryCharacter) =>
-    weaknessScore({
-      level: c.level ?? "NEW",
-      independentAttempts: c.recall.attempts,
-      independentSuccesses: c.recall.successes,
-      lastTechniqueOk: c.techniqueNeedsWork ? false : null,
-    });
-  return characters
-    .map((c, index) => ({ c, index, s: score(c) }))
-    .sort((a, b) => b.s - a.s || a.index - b.index)
-    .slice(0, limit)
-    .map((x) => x.c);
+  const { characters } = await getCharacterLibrary(prisma, userId, {
+    filter: "needs-work",
+    order: "weakness",
+    pageSize: limit,
+    now,
+  });
+  return characters;
 }
 
 export interface WritingHistoryEntry {

@@ -26,3 +26,7 @@ backups/
 .vs/
 # Written by `next dev` (Next.js agent rules); the repo keeps its own CLAUDE.md.
 /AGENTS.md
+
+# Local secret files must never be committed
+*.env
+secrets.*
