@@ -23,6 +23,7 @@ Steps are ticked from today's own records: a review done, a lesson finished, the
 The owner hasn't approved new XP sources (V3 brief), so challenges have no reward. `CHALLENGE_REWARDS` is `{ active: false, xp: 0 }`, nothing reads it, and tests pin that computing challenges awards nothing. Activating rewards needs an owner decision and a server-side award path with its own anti-abuse review.
 
 No new data is collected, and no durations are shown, because device time is untrusted. Engineering choice within the V3 brief.
+
 ## 2026-12-05 — HanziQuest V3
 
 **D-093 · The character library runs in SQL.** Search (hanzi, pinyin with or without tones, v
