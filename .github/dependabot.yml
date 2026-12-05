@@ -12,6 +12,16 @@ updates:
       # `npm ls --all` in local CI. Allow it again once those plugins support eslint 10.
       - dependency-name: eslint
         update-types: [version-update:semver-major]
+      # TypeScript 7 (the native compiler) is outside typescript-eslint's peer range
+      # (8.74: ">=4.8.4 <6.1.0"); lint fails with "typescript-eslint does not support TS 7.0".
+      # Allow it again once typescript-eslint supports it (PR #11 closed).
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      # Types must match the Node major the app runs on (24 in CI, Docker and the guides).
+      # Newer majors describe APIs Node 24 doesn't have (PR #10, 26.x, closed). Raise this
+      # bound together with the Node version.
+      - dependency-name: "@types/node"
+        versions: [">=25"]
     groups:
       dev-dependencies:
         dependency-type: development
