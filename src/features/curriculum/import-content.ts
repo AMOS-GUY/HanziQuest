@@ -10,6 +10,7 @@ import type { StrokeData } from "./stroke-data";
 import { mayOverwrite } from "./provenance";
 import { DomainError, nextRevision } from "@/features/administration/services";
 import { lockForReview, nonProvisionalScope, reconcileReviews } from "./review";
+import { ambiguityIndex, meaningPrompt, pinyinPrompt, type RecallWord } from "./ambiguity";
 
 /** A content file declared a status other than PROVISIONAL (D-074). Nothing was written. */
 export class ContentStatusError extends DomainError {
@@ -359,6 +360,7 @@ async function doImport(
         lessonId: lessonRecord.id,
         words: lesson.words.map((w, i) => ({ ...w, vocabularyId: vocabularyIds[i]! })),
         introducedBefore: introduced,
+        curriculumWords: content.units.flatMap((u) => u.lessons.flatMap((l) => l.words)),
         characters: new Map(
           [...characterIds].map(([hanzi, id]) => [
             hanzi,
@@ -412,9 +414,21 @@ export async function buildLessonContent(
     /** Characters introduced by earlier lessons in the level. */
     introducedBefore: ReadonlySet<string>;
     characters: ReadonlyMap<string, LessonCharacterInfo>;
+    /**
+     * Other words of the curriculum not yet linked to a lesson (the importer passes the whole
+     * file, so a homophone in a later lesson counts on the first import too).
+     */
+    curriculumWords?: readonly RecallWord[];
   },
 ): Promise<{ characters: string[]; generatedExercises: number }> {
   const { curriculumId, lessonId, words, characters } = input;
+  // Recall prompts that another word of the curriculum would also answer get a disambiguator
+  // from the curriculum's own data (D-105).
+  const linked = await tx.vocabulary.findMany({
+    where: { lessons: { some: { lesson: { unit: { level: { curriculumId } } } } } },
+    select: { simplified: true, pinyin: true, meaning: true },
+  });
+  const ambiguity = ambiguityIndex([...linked, ...(input.curriculumWords ?? []), ...words]);
   const lessonChars: { hanzi: string; isNew: boolean }[] = [];
   for (const word of words) {
     for (const ch of word.simplified) {
@@ -463,7 +477,7 @@ export async function buildLessonContent(
       await upsertExercise(tx, curriculumId, {
         key: `${wordKey}:meaning-to-hanzi`,
         type: "MEANING_TO_HANZI",
-        prompt: { meaning: word.meaning },
+        prompt: meaningPrompt(word, ambiguity),
         expectedAnswer: word.simplified,
         vocabularyId: word.vocabularyId,
         characterId: singleCharId,
@@ -476,7 +490,7 @@ export async function buildLessonContent(
       await upsertExercise(tx, curriculumId, {
         key: `${wordKey}:pinyin-to-hanzi`,
         type: "PINYIN_TO_HANZI",
-        prompt: { pinyin: word.pinyin },
+        prompt: pinyinPrompt(word, ambiguity),
         expectedAnswer: word.simplified,
         vocabularyId: word.vocabularyId,
         characterId: singleCharId,

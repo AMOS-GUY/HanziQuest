@@ -29,9 +29,14 @@ const TYPE_LABEL: Record<string, string> = {
   LISTENING_TO_WRITING: "Listening",
 };
 
-function promptSummary(prompt: unknown) {
+function promptSummary(type: string, prompt: unknown) {
   const p = prompt as Record<string, string>;
-  return p.meaning ?? p.pinyin ?? p.hanzi ?? "";
+  // The asked field first; a pinyin or meaning prompt may carry the other as a disambiguator.
+  const main =
+    type === "PINYIN_TO_HANZI" ? (p.pinyin ?? "") : (p.meaning ?? p.pinyin ?? p.hanzi ?? "");
+  const extra =
+    type === "PINYIN_TO_HANZI" ? p.meaning : type === "MEANING_TO_HANZI" ? p.pinyin : null;
+  return extra ? `${main} · ${extra}` : main;
 }
 
 export default async function AdminLessonPage({ params }: { params: Promise<{ id: string }> }) {
@@ -181,7 +186,7 @@ export default async function AdminLessonPage({ params }: { params: Promise<{ id
                         </Badge>
                       ) : null}
                     </td>
-                    <td className="py-2 pr-3">{promptSummary(e.prompt)}</td>
+                    <td className="py-2 pr-3">{promptSummary(e.type, e.prompt)}</td>
                     <td lang="zh" className="hanzi py-2 pr-3 text-lg">
                       {e.expectedAnswer}
                     </td>

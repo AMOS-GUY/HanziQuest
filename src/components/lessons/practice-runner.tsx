@@ -72,11 +72,22 @@ function Prompt({ exercise, ref }: { exercise: ExerciseDTO; ref?: React.Ref<HTML
       <p className="text-primary text-sm font-extrabold tracking-wide uppercase">
         {PROMPT_LABEL[exercise.type]}
       </p>
+      {/* A second field appears only when another word shares the first one (D-105). */}
       {exercise.type === "PINYIN_TO_HANZI" ? (
-        <p className="mt-1 text-3xl font-black">{p.pinyin}</p>
+        <p className="mt-1 text-3xl font-black">
+          {p.pinyin}
+          {p.meaning ? (
+            <span className="text-muted-foreground text-2xl font-semibold"> · {p.meaning}</span>
+          ) : null}
+        </p>
       ) : null}
       {exercise.type === "MEANING_TO_HANZI" ? (
-        <p className="mt-1 text-3xl font-black">“{p.meaning}”</p>
+        <p className="mt-1 text-3xl font-black">
+          “{p.meaning}”
+          {p.pinyin ? (
+            <span className="text-muted-foreground text-2xl font-semibold"> · {p.pinyin}</span>
+          ) : null}
+        </p>
       ) : null}
       {exercise.type === "FREEHAND_WRITING" ? (
         <p className="mt-1 text-2xl font-black">
