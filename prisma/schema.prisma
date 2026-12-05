@@ -229,6 +229,7 @@ model User {
   xpTransactions      XPTransaction[]
   achievements        UserAchievement[]
   dailyActivities     DailyActivity[]
+  savedWords          SavedWord[]
   streak              Streak?
   devices             Device[]
   syncEvents          SyncEvent[]
@@ -542,6 +543,7 @@ model Vocabulary {
   characters VocabularyCharacter[]
   lessons    LessonVocabulary[]
   exercises  Exercise[]
+  savedBy    SavedWord[]
 
   @@unique([simplified, pinyin])
 }
@@ -556,6 +558,21 @@ model VocabularyCharacter {
 
   @@id([vocabularyId, position])
   @@index([characterId])
+}
+
+/// A word the learner saved to their own list (sprint batch C, D-091). Learner-owned, no audit
+/// entry (like attempts); deleted with the account.
+model SavedWord {
+  userId       String
+  vocabularyId String
+  createdAt    DateTime @default(now())
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vocabulary Vocabulary @relation(fields: [vocabularyId], references: [id], onDelete: Cascade)
+
+  @@id([userId, vocabularyId])
+  @@index([userId, createdAt])
+  @@index([vocabularyId])
 }
 
 model LessonVocabulary {

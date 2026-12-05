@@ -65,3 +65,32 @@ test("the bottom navigation fits a 360 px phone", async ({ page }, info) => {
     expect(box.x + box.width).toBeLessThanOrEqual(361);
   }
 });
+
+test("save a word and find it under Saved", async ({ page }, info) => {
+  await register(page, "Saver", uniqueEmail(info.project.name), throwawayPassword());
+  await completeOnboarding(page);
+  await page.goto("/vocabulary?saved=1");
+  await expect(page.getByText("No saved words yet")).toBeVisible();
+
+  await page.goto("/vocabulary");
+  const first = page.getByRole("list", { name: "Words" }).getByRole("link").first();
+  const href = await first.getAttribute("href");
+  await first.click();
+  await expect(page).toHaveURL(href!);
+  await page.getByRole("button", { name: "Save word" }).click();
+  await expect(page.getByRole("button", { name: "Remove from saved" })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Remove from saved" })).toBeVisible();
+  await page.goto("/vocabulary?saved=1");
+  const saved = page.getByRole("list", { name: "Words" }).getByRole("link");
+  await expect(saved).toHaveCount(1);
+  await expect(saved.first()).toHaveAttribute("href", href!);
+  await expect(page.getByRole("link", { name: "Saved (1)" })).toBeVisible();
+
+  await saved.first().click();
+  await page.getByRole("button", { name: "Remove from saved" }).click();
+  await expect(page.getByRole("button", { name: "Save word" })).toBeVisible();
+  await page.goto("/vocabulary?saved=1");
+  await expect(page.getByText("No saved words yet")).toBeVisible();
+});

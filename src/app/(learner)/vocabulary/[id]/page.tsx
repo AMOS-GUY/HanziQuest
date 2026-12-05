@@ -7,13 +7,17 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { requireUser } from "@/lib/auth/session";
 import { getVocabularyForLearner } from "@/features/learning/lesson-data";
+import { isWordSaved } from "@/features/learning/saved-words";
+import { prisma } from "@/lib/database/prisma";
+import { SaveWordButton } from "@/components/vocabulary/save-word-button";
 
 export const metadata: Metadata = { title: "Word" };
 
 export default async function VocabularyPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireUser();
+  const user = await requireUser();
   const word = await getVocabularyForLearner((await params).id);
   if (!word || word.lessons.length === 0) notFound();
+  const saved = await isWordSaved(prisma, user.id, word.id);
   const lesson = word.lessons[0]!.lesson;
 
   return (
@@ -34,6 +38,9 @@ export default async function VocabularyPage({ params }: { params: Promise<{ id:
         <div className="mt-2 flex flex-wrap justify-center gap-1">
           {word.partOfSpeech ? <Badge variant="muted">{word.partOfSpeech}</Badge> : null}
           {word.verification !== "VERIFIED" ? <Badge variant="warning">Provisional</Badge> : null}
+        </div>
+        <div className="mt-3">
+          <SaveWordButton vocabularyId={word.id} initiallySaved={saved} />
         </div>
         {word.audioUrl ? (
           <audio controls src={word.audioUrl} className="mt-3">
