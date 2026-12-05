@@ -44,6 +44,52 @@ With neither, nothing is shown, so audio never blocks learning. Nothing plays by
 
 No audio files were added or generated, no external speech service is called, and speech recognition isn't used. Recordings remain a content gap: they need a licensed source and the owner's approval (D-060 rules apply to them as content).
 
+## 2026-12-05 — HanziQuest V3 (Home plan and challenges)
+
+**D-095 · Today's plan and weekly challenges are deterministic and reward-free.** Home shows
+"Today's plan" (`features/learning/plan.ts`):
+
+- due reviews first;
+- then the next lesson;
+- extra practice for characters that need work;
+- the daily XP goal.
+
+Steps are ticked from today's own records: a review done, a lesson finished, the goal met. Steps that don't apply are left out.
+
+"This week" shows three challenges that reset on Monday in the learner's time zone:
+
+- write from memory on 3 days;
+- remember 15 distinct characters in reviews;
+- finish 2 lessons.
+
+The owner hasn't approved new XP sources (V3 brief), so challenges have no reward. `CHALLENGE_REWARDS` is `{ active: false, xp: 0 }`, nothing reads it, and tests pin that computing challenges awards nothing. Activating rewards needs an owner decision and a server-side award path with its own anti-abuse review.
+
+No new data is collected, and no durations are shown, because device time is untrusted. Engineering choice within the V3 brief.
+
+## 2026-12-05 — HanziQuest V3 (review)
+
+**D-094 · Review rounds put the most at-risk characters first; intervals don't change.**
+`features/review/priority.ts` ranks due reviews by:
+
+- lateness relative to the interval (capped at 3);
+- weak recall (1 − success rate);
+- repeated mistakes (3 or more lapses, +0.5);
+- a technique fault on the last recall (+0.25).
+
+Ties go to the earlier due time, then the character id. `getDueReviews` scans up to 500 due schedules and takes the first round from that ranking.
+
+The review page now shows:
+
+- due now and over a day late;
+- a review streak (days in a row with a review, which survives until the day ends);
+- reviews and remembered share over 30 days;
+- one deterministic suggestion;
+- the characters forgotten repeatedly, linked to guided practice.
+
+The round summary lists the characters missed in that round.
+
+Why not change intervals or ease: mastery and schedules are replayed from every attempt (D-020). A new formula would silently move every learner's existing schedule and mastery level on their next attempt, and change the pinned measurement findings. That needs retention evidence from real use and the owner's agreement. Ordering changes none of it: no schedule, mastery or XP value changes, and offline sync is unaffected because the queue is never stored. Engineering choice within the V3 brief.
+
 ## 2026-12-05 — HanziQuest V3
 
 **D-093 · The character library runs in SQL.** Search (hanzi, pinyin with or without tones, v
