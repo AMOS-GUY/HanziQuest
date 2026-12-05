@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Search } from "lucide-react";
+import { BookmarkCheck, Search } from "lucide-react";
 import { LibraryTabs } from "@/components/characters/library-tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,15 @@ import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/database/prisma";
 import { getWordList } from "@/features/learning/library";
 import { normalizeQuery } from "@/features/learning/library-rules";
+import { cn } from "@/lib/utilities/cn";
+
+function href(q: string, saved: boolean) {
+  const params = new URLSearchParams();
+  if (q) params.set("q", q);
+  if (saved) params.set("saved", "1");
+  const s = params.toString();
+  return s ? `/vocabulary?${s}` : "/vocabulary";
+}
 
 export const metadata: Metadata = { title: "Words" };
 
@@ -17,11 +26,16 @@ export const metadata: Metadata = { title: "Words" };
 export default async function WordsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string }>;
+  searchParams: Promise<{ q?: string; saved?: string }>;
 }) {
   const user = await requireUser();
-  const q = normalizeQuery((await searchParams).q);
-  const { total, words } = await getWordList(prisma, user.id, { query: q });
+  const params = await searchParams;
+  const q = normalizeQuery(params.q);
+  const savedOnly = params.saved === "1";
+  const { total, savedCount, words } = await getWordList(prisma, user.id, {
+    query: q,
+    savedOnly,
+  });
 
   return (
     <div className="flex flex-col gap-6">
@@ -46,10 +60,35 @@ export default async function WordsPage({
           placeholder="你好, ni hao or hello"
           autoComplete="off"
         />
+        {savedOnly ? <input type="hidden" name="saved" value="1" /> : null}
         <Button type="submit" variant="secondary" size="icon" aria-label="Search">
           <Search aria-hidden />
         </Button>
       </form>
+
+      <nav aria-label="Filter words">
+        <ul className="flex flex-wrap gap-2">
+          {[
+            { saved: false, label: "All words" },
+            { saved: true, label: `Saved (${savedCount})` },
+          ].map((f) => (
+            <li key={f.label}>
+              <Link
+                href={href(q, f.saved)}
+                aria-current={f.saved === savedOnly ? "page" : undefined}
+                className={cn(
+                  "border-border inline-flex min-h-11 items-center rounded-full border-2 px-4 text-sm font-bold",
+                  f.saved === savedOnly
+                    ? "border-primary bg-accent text-accent-foreground"
+                    : "bg-surface hover:bg-surface-muted text-muted-foreground",
+                )}
+              >
+                {f.label}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </nav>
 
       <p className="text-muted-foreground text-sm" role="status">
         {words.length} of {total} word{total === 1 ? "" : "s"}
@@ -62,8 +101,14 @@ export default async function WordsPage({
         </Card>
       ) : words.length === 0 ? (
         <Card>
-          <CardTitle>Nothing matches</CardTitle>
-          <CardDescription>Try another search.</CardDescription>
+          <CardTitle>
+            {savedOnly && savedCount === 0 ? "No saved words yet" : "Nothing matches"}
+          </CardTitle>
+          <CardDescription>
+            {savedOnly && savedCount === 0
+              ? "Open a word and choose “Save word” to keep it here."
+              : "Try another search."}
+          </CardDescription>
           <Button asChild variant="secondary" size="sm" className="mt-3">
             <Link href="/vocabulary">Show all words</Link>
           </Button>
@@ -82,6 +127,11 @@ export default async function WordsPage({
                 <span className="font-bold">{w.pinyin}</span>
                 <span className="text-muted-foreground min-w-0 flex-1">{w.meaning}</span>
                 <span className="flex gap-1">
+                  {w.saved ? (
+                    <Badge>
+                      <BookmarkCheck className="size-3" aria-hidden /> Saved
+                    </Badge>
+                  ) : null}
                   {w.lessonDone ? <Badge>Lesson done</Badge> : null}
                   {w.provisional ? <Badge variant="warning">Provisional</Badge> : null}
                 </span>

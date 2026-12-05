@@ -214,6 +214,8 @@ export interface WordListEntry {
   lesson: { id: string; title: string };
   /** The learner completed (or tested out of) the lesson that introduces the word. */
   lessonDone: boolean;
+  /** On the learner's saved list (D-091). */
+  saved: boolean;
 }
 
 /**
@@ -223,8 +225,8 @@ export interface WordListEntry {
 export async function getWordList(
   prisma: PrismaClient,
   userId: string,
-  options: { query?: string } = {},
-): Promise<{ total: number; words: WordListEntry[] }> {
+  options: { query?: string; savedOnly?: boolean } = {},
+): Promise<{ total: number; savedCount: number; words: WordListEntry[] }> {
   const rows = await prisma.lessonVocabulary.findMany({
     where: { lesson: LEARNER_VISIBLE_LESSON },
     orderBy: [
@@ -256,10 +258,20 @@ export async function getWordList(
       })
     ).map((p) => p.lessonId),
   );
+  const savedIds = new Set(
+    (
+      await prisma.savedWord.findMany({
+        where: { userId, vocabularyId: { in: unique.map((u) => u.vocabulary.id) } },
+        select: { vocabularyId: true },
+      })
+    ).map((r) => r.vocabularyId),
+  );
   const query = options.query ?? "";
   const words = unique
-    .filter(({ vocabulary: v }) =>
-      matchesQuery({ hanzi: v.simplified, pinyin: v.pinyin, meaning: v.meaning }, query),
+    .filter(
+      ({ vocabulary: v }) =>
+        (!options.savedOnly || savedIds.has(v.id)) &&
+        matchesQuery({ hanzi: v.simplified, pinyin: v.pinyin, meaning: v.meaning }, query),
     )
     .map<WordListEntry>(({ lesson, vocabulary: v }) => ({
       id: v.id,
@@ -269,6 +281,7 @@ export async function getWordList(
       provisional: v.verification !== "VERIFIED",
       lesson,
       lessonDone: done.has(lesson.id),
+      saved: savedIds.has(v.id),
     }));
-  return { total: unique.length, words };
+  return { total: unique.length, savedCount: savedIds.size, words };
 }

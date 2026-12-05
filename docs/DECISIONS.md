@@ -4,6 +4,16 @@ Newest first. Each entry: decision, why, consequences.
 
 ## 2026-12-05 — Product expansion sprint
 
+**D-091 · Saved words are learner-owned bookmarks, without audit entries.** New table
+`SavedWord` (expand-only migration `20261205095010_saved_words`, primary key
+`(userId, vocabularyId)`, cascades with the account and the word). Saving needs the word to be in
+a lesson the learner can see; unsaving is always allowed. Both are single idempotent statements,
+rate-limited with the learning limiter, capped at 2,000 per learner
+(`features/learning/saved-words.ts`). Why no audit entry: like attempts, a bookmark is the
+learner's own data with no effect on anyone else, grading, XP or progress; the audit rule covers
+staff and protected mutations, and auditing every toggle would flood the log. Words whose lesson
+is later hidden stay saved but drop off the list. Not exported anywhere and not in analytics.
+
 **D-090 · "Needs work" is a read-only rule over the replayed mastery record.** The character
 library, Home suggestions and the character page call a character "needs work" when the learner
 has written it from memory at least once and either recalls it less than 60 % of the time or

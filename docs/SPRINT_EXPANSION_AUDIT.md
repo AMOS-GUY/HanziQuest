@@ -80,11 +80,11 @@ code plus tests; "ideas" are not implemented.
 | 3   | "Needs work" rule and Home suggestions (deterministic, read-only)                                                         | A     | Done (batch 1)                                  |
 | 4   | Word list with search and filter                                                                                          | C     | Done (batch 1, PR #77)                          |
 | 5   | Progress: six-week calendar, recall accuracy from attempt results                                                         | E     | Done (batch 2)                                  |
-| 6   | Saved words (needs a migration and an audit-free learner-owned table)                                                     | C     | Next (batch 3)                                  |
+| 6   | Saved words (needs a migration and an audit-free learner-owned table)                                                     | C     | Done (batch 3)                                  |
 | 7   | Learner levels from the existing XP ledger (derived, no new rewards)                                                      | D     | Done (batch 2)                                  |
 | 8   | Daily quests / weekly challenges (server-validated, idempotent rewards)                                                   | D     | Needs design: new XP reasons change the economy |
 | 9   | Opt-in leaderboards                                                                                                       | D     | Needs owner privacy approval (D-079 spirit)     |
-| 10  | Admin completeness checks per lesson                                                                                      | F     | Planned                                         |
+| 10  | Admin completeness checks per lesson                                                                                      | F     | Exists: /admin/content-quality (M7)             |
 | 11  | Reminders, audio, i18n, classrooms                                                                                        | ideas | Need owner approval or licensed content         |
 
 ## Constraints that shape the backlog
