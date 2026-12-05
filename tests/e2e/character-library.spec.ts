@@ -119,6 +119,22 @@ test("a missed character shows up on Home and starts a practice round", async ({
   await expect(page.getByRole("group", { name: "Result" })).toBeVisible();
   await page.waitForLoadState("networkidle");
 
+  // Skip the rest of the round: the summary lists the missed character (V3 A).
+  for (let i = 0; i < 10; i++) {
+    const finish = page.getByRole("button", { name: /^(Continue|Finish)$/ });
+    const done = page.getByRole("list", { name: "Characters missed this round" });
+    if (await done.isVisible()) break;
+    if (await finish.isVisible()) {
+      await finish.click();
+      continue;
+    }
+    const skip = page.getByRole("button", { name: "Skip" });
+    if (await skip.isVisible()) await skip.click();
+  }
+  await expect(page.getByRole("list", { name: "Characters missed this round" })).toContainText(
+    "你",
+  );
+
   await expect(async () => {
     await page.goto("/home");
     await expect(page.getByRole("list", { name: "Characters that need work" })).toContainText(

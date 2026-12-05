@@ -6,6 +6,7 @@ import {
   LEARNER_VISIBLE_LESSON,
   VISIBILITY_SELECT,
 } from "@/features/curriculum/visibility";
+import { isRepeatedMistake, sortByPriority } from "@/features/review/priority";
 import { getLessonStatesForLevel } from "@/features/progression/lesson-states";
 import { applyLessonCompletion, lockLearner, type ProgressDelta } from "@/features/progress/record";
 
@@ -171,6 +172,8 @@ export interface DueReview {
    * written yet. Placement only checked recognition, so recall is confirmed here once.
    */
   kind: "scheduled" | "placement";
+  /** Forgotten several times after being learned (scheduled reviews only). */
+  repeatedMistake?: boolean;
 }
 
 /**
@@ -236,10 +239,15 @@ export async function getPlacementChecks(
   return checks;
 }
 
+/** Most due schedules considered for one queue (a long break can leave hundreds due). */
+const DUE_SCAN_LIMIT = 500;
+
 /**
  * What to review now, each with the free-writing exercise used to review it: scheduled reviews
- * that are due (most overdue first), then placement checks. Only characters taught in a lesson
- * the learner can see are included.
+ * that are due, most at risk first (V3 A, `features/review/priority.ts`: late relative to the
+ * interval, weak recall, repeated mistakes), then placement checks. The order only decides which
+ * due characters come first; the schedule itself is the replay's (D-020) and doesn't change.
+ * Only characters taught in a lesson the learner can see are included.
  */
 export async function getDueReviews(
   prisma: PrismaClient,
@@ -249,19 +257,53 @@ export async function getDueReviews(
 ): Promise<DueReview[]> {
   const due = await prisma.reviewSchedule.findMany({
     where: { userId, dueAt: { lte: now }, character: LEARNER_REVIEWABLE_CHARACTER },
-    orderBy: { dueAt: "asc" },
-    take: limit,
+    orderBy: [{ dueAt: "asc" }, { characterId: "asc" }],
+    take: DUE_SCAN_LIMIT,
     select: {
       dueAt: true,
-      character: { select: { id: true, hanzi: true, exercises: REVIEW_EXERCISE_SELECT } },
+      intervalDays: true,
+      lapses: true,
+      character: {
+        select: {
+          id: true,
+          hanzi: true,
+          exercises: REVIEW_EXERCISE_SELECT,
+          masteries: {
+            where: { userId },
+            select: {
+              independentAttempts: true,
+              independentSuccesses: true,
+              lastTechniqueOk: true,
+            },
+          },
+        },
+      },
     },
   });
-  const scheduled = due.map<DueReview>((d) => ({
-    characterId: d.character.id,
-    hanzi: d.character.hanzi,
+  const ranked = sortByPriority(
+    due.map((d) => {
+      const m = d.character.masteries[0];
+      return {
+        characterId: d.character.id,
+        dueAt: d.dueAt,
+        intervalDays: d.intervalDays,
+        lapses: d.lapses,
+        independentAttempts: m?.independentAttempts ?? 0,
+        independentSuccesses: m?.independentSuccesses ?? 0,
+        lastTechniqueOk: m?.lastTechniqueOk ?? null,
+        hanzi: d.character.hanzi,
+        exerciseId: d.character.exercises[0]!.id,
+      };
+    }),
+    now,
+  ).slice(0, limit);
+  const scheduled = ranked.map<DueReview>((d) => ({
+    characterId: d.characterId,
+    hanzi: d.hanzi,
     dueAt: d.dueAt,
-    exerciseId: d.character.exercises[0]!.id,
+    exerciseId: d.exerciseId,
     kind: "scheduled",
+    repeatedMistake: isRepeatedMistake(d),
   }));
   return [
     ...scheduled,
