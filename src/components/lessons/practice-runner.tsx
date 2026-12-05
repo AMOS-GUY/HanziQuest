@@ -373,6 +373,14 @@ export function PracticeRunner({
     const values = Object.values(results);
     const count = (b: string) => values.filter((v) => v === b).length;
     const xpEarned = Object.values(xpByEvent).reduce((t, v) => t + v, 0);
+    // Characters missed this round (V3 A session summary), once each, in round order.
+    const missed = [
+      ...new Set(
+        exercises
+          .filter((e) => results[e.id] === "NEEDS_IMPROVEMENT" || results[e.id] === "TRY_AGAIN")
+          .flatMap((e) => e.characters),
+      ),
+    ];
     return (
       <div className="mx-auto flex max-w-md flex-col gap-5 py-10 text-center">
         <h1 className="text-3xl font-black">
@@ -416,6 +424,30 @@ export function PracticeRunner({
             ),
           )}
         </Card>
+        {missed.length > 0 ? (
+          <div className="flex flex-col gap-2 text-left">
+            <p className="font-bold">Worth another look</p>
+            <ul className="flex flex-wrap gap-2" aria-label="Characters missed this round">
+              {missed.map((hanzi) => (
+                <li key={hanzi}>
+                  <Link
+                    href={`/characters/${encodeURIComponent(hanzi)}`}
+                    className="border-border bg-surface hover:bg-surface-muted flex min-h-11 min-w-11 items-center justify-center rounded-2xl border-2 px-3"
+                  >
+                    <span lang="zh" className="hanzi text-2xl">
+                      {hanzi}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+            <p className="text-muted-foreground text-sm">
+              {mode.kind === "review"
+                ? "Characters you miss come back for review soon."
+                : "Open one to see its strokes and your history."}
+            </p>
+          </div>
+        ) : null}
         {completion?.nextLessonId ? (
           <Button asChild size="lg">
             <Link href={`/learn/${completion.nextLessonId}`}>Next lesson</Link>

@@ -15,6 +15,8 @@ let deviceId: string;
 beforeAll(async () => {
   await ensureRoles(prisma);
   const r = await registerUser(prisma, {
+    acceptTerms: true,
+    confirmAge: true,
     displayName: "Ops",
     email: uniqueEmail("ops"),
     password: "password-1234",

@@ -67,6 +67,8 @@ const tally = (race: string, r: PromiseSettledResult<unknown>) => {
 
 async function user(prefix: string, roles: Actor["roles"]): Promise<Actor> {
   const r = await registerUser(prisma, {
+    acceptTerms: true,
+    confirmAge: true,
     displayName: prefix,
     email: uniqueEmail(prefix),
     password: "password-1234",

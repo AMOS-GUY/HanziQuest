@@ -46,6 +46,13 @@ test("a curriculum editor builds, previews and publishes a lesson, imports conte
   await page.getByRole("button", { name: "Create lesson (draft)" }).click();
   await expect(page.getByRole("heading", { name: "Hello again" })).toBeVisible();
   await expect(page.getByText("Draft", { exact: true })).toBeVisible();
+  const lessonUrl = page.url();
+
+  // The lessons list flags it: an empty draft can't be published yet.
+  await page.goto(`/admin/lessons?q=${encodeURIComponent("Hello again")}&filter=attention`);
+  const row = page.getByRole("row").filter({ hasText: "Hello again" });
+  await expect(row.getByText("Can't publish")).toBeVisible();
+  await page.goto(lessonUrl);
 
   // Unknown words are refused; known ones generate characters and exercises.
   const words = page.getByLabel("Words");
@@ -58,6 +65,11 @@ test("a curriculum editor builds, previews and publishes a lesson, imports conte
   await page.reload();
   await expect(page.getByRole("heading", { name: /Exercises \(\d+\)/ })).toBeVisible();
   await expect(page.getByText("Revision history")).toBeVisible();
+  await page.goto(`/admin/lessons?q=${encodeURIComponent("Hello again")}&filter=draft`);
+  await expect(
+    page.getByRole("row").filter({ hasText: "Hello again" }).getByText("Ready"),
+  ).toBeVisible();
+  await page.goto(lessonUrl);
 
   // Preview a draft exactly as a learner would see it; nothing is saved.
   await page.getByRole("link", { name: "Preview as learner" }).click();

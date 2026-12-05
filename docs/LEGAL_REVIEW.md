@@ -10,6 +10,13 @@ Each page shows a visible "draft" notice. Learners accept version `LEGAL_VERSION
 (`src/features/legal/version.ts`). Bump it when the documents change materially; learners are
 then asked to accept again (the prompt is shown in the app, and acceptance is audited).
 
+## Status for the D-086 pilot (2026-12-03)
+
+The owner has set the operator, contact, minimum age (16) and retention schedule (D-087,
+`docs/m20/M20-pilot-privacy-and-retention.md`). The pages now describe the private pilot.
+Still open: the database region, the rights and complaint routes, the governing law,
+limitation-of-liability wording, safeguards for 16–17-year-olds and processor agreements.
+
 ## Placeholders to fill (search for `[` in the pages)
 
 - Operator name and address, contact, privacy and security contact emails

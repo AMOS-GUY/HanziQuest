@@ -87,6 +87,8 @@ export async function reportError(error: unknown, context: ErrorContext) {
       stack: e.stack,
     }),
   );
+  // D-088: never sent from staging, even if the start-up check was skipped.
+  if (process.env.APP_ENV?.trim().toLowerCase() === "staging") return;
   const dsn = process.env.SENTRY_DSN;
   const parsed = parseDsn(dsn);
   if (!parsed || !dsn) return;

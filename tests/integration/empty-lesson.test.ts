@@ -30,6 +30,8 @@ let editor: Actor;
 beforeAll(async () => {
   await ensureRoles(prisma);
   const r = await registerUser(prisma, {
+    acceptTerms: true,
+    confirmAge: true,
     displayName: "Editor",
     email: uniqueEmail("empty-editor"),
     password: "password-1234",
@@ -44,6 +46,8 @@ afterAll(async () => {
 
 async function newLearner() {
   const r = await registerUser(prisma, {
+    acceptTerms: true,
+    confirmAge: true,
     displayName: "Learner",
     email: uniqueEmail("empty-learner"),
     password: "password-1234",

@@ -1,8 +1,9 @@
 /**
  * Staging acceptance suite (M11, docs/M11_STAGING_ACCEPTANCE.md). HTTP only, against a
  * deployed invite-only server, with synthetic accounts:
- * - learners are created through STAGING_INVITE_CODE (a multi-use, short-lived invite the
- *   staging admin creates for the run);
+ * - learners are created through STAGING_INVITE_CODE: a SYNTHETIC invite (D-088), multi-use and
+ *   short-lived, that the staging admin creates for the run. It only accepts @example.test
+ *   addresses and never uses a pilot tester slot. Never use a PILOT_TESTER invite here;
  * - the admin is STAGING_ADMIN_EMAIL / STAGING_ADMIN_PASSWORD (the seeded staging Super Admin).
  * The run is serial: later steps reuse the learner created in the first step.
  */
@@ -34,6 +35,7 @@ async function registerWithInvite(
   email: string,
   password: string,
   invite = INVITE,
+  { confirmAge = true }: { confirmAge?: boolean } = {},
 ) {
   await p.goto("/register");
   await expect(p.getByText("The HanziQuest beta is invite-only")).toBeVisible();
@@ -41,6 +43,8 @@ async function registerWithInvite(
   await p.getByLabel("Your name").fill(name);
   await p.getByLabel("Email").fill(email);
   await p.getByLabel("Password", { exact: true }).fill(password);
+  // D-087/D-088: the minimum age and the beta terms are both confirmed, as a tester would.
+  if (confirmAge) await p.getByRole("checkbox", { name: /at least 16/ }).check();
   await p.getByRole("checkbox", { name: /beta terms/ }).check();
   await p.getByRole("button", { name: "Create account" }).click();
 }
@@ -139,6 +143,22 @@ test("security: registration is invite-only", async ({ browser }) => {
   await ctx.close();
 });
 
+test("security: the synthetic invite takes @example.test only, and the age is required (D-088)", async ({
+  browser,
+}) => {
+  const ctx = await newContext(browser);
+  const p = await ctx.newPage();
+  // example.com is reserved for documentation: no real person's address is ever submitted.
+  await registerWithInvite(p, "Not synthetic", `staging-check-${run}@example.com`, secret());
+  await expect(p.getByText(/only works with an @example.test address/)).toBeVisible();
+  await registerWithInvite(p, "No age", synthetic("noage"), secret(), INVITE, {
+    confirmAge: false,
+  });
+  await expect(p.getByText(/at least 16 to join/)).toBeVisible();
+  await expect(p).toHaveURL(/\/register/);
+  await ctx.close();
+});
+
 test("security: wrong passwords are refused, then rate limited", async ({ browser }) => {
   const ctx = await newContext(browser);
   const p = await ctx.newPage();
@@ -149,10 +169,12 @@ test("security: wrong passwords are refused, then rate limited", async ({ browse
   let limited = false;
   for (let i = 0; i < 12 && !limited; i += 1) {
     await logIn(p, nobody, `not-the-password-${i}`);
-    limited = await p
-      .getByText("Too many sign-in attempts")
-      .isVisible({ timeout: 5_000 })
-      .catch(() => false);
+    // Wait for the server's answer: isVisible() doesn't wait (its timeout is ignored), so
+    // checking straight after the click raced the response and never saw the limit.
+    await expect(
+      p.getByText(/Too many sign-in attempts|Invalid email or password|incorrect/i),
+    ).toBeVisible();
+    limited = await p.getByText("Too many sign-in attempts").isVisible();
   }
   expect(limited, "the login limiter (10 per 15 min) should trigger").toBe(true);
   await ctx.close();
@@ -322,15 +344,53 @@ test("administration: staff sign-in, curriculum, content, feedback and users", a
     expect(r?.status(), path).toBe(200);
     await expect(p.getByRole("heading", { level: 1, name: heading })).toBeVisible();
   }
-  // Staging is invite-only and reset links are off (the default).
+  // Staging is invite-only. Staff reset links are on for the pilot (D-089), and the
+  // operations page says so.
   await p.goto("/admin/operations");
   await expect(p.getByText(/invite/i).first()).toBeVisible();
-  await expect(p.getByText("PASSWORD_RESET_LINKS")).toHaveCount(0);
+  await expect(p.getByText("PASSWORD_RESET_LINKS").first()).toBeVisible();
+  await ctx.close();
+});
+
+// ── Account recovery (D-089) ──────────────────────────────────────────────────
+
+test("recovery: a staff reset link works once and signs the learner in with the new password", async ({
+  browser,
+}) => {
+  const staff = await newContext(browser);
+  const p = await staff.newPage();
+  await logIn(p, ADMIN.email, ADMIN.password);
+  await expect(p).toHaveURL(/\/home$|\/admin/);
   await p.goto(`/admin/users?q=${encodeURIComponent(learner.email)}`);
   await p
     .getByRole("link", { name: /Staging check/ })
     .first()
     .click();
-  await expect(p.getByText("Turned off on this server")).toBeVisible();
-  await ctx.close();
+  await p.locator("#reset-reason").fill("Staging acceptance: synthetic learner");
+  await p.getByRole("button", { name: "Create reset link" }).click();
+  const shown = p.getByRole("status").filter({ hasText: "Reset link created" });
+  await expect(shown).toBeVisible();
+  const link = (await shown.locator("p.font-mono").textContent())!.trim();
+  expect(link.startsWith(`${BASE}/reset-password`)).toBe(true);
+  await staff.close();
+
+  const tester = await newContext(browser);
+  const t = await tester.newPage();
+  const next = secret();
+  await t.goto(link);
+  await expect(t.getByRole("heading", { name: "Choose a new password" })).toBeVisible();
+  await t.getByLabel("New password", { exact: true }).fill(next);
+  await t.getByLabel("Repeat new password").fill(next);
+  await t.getByRole("button", { name: "Set new password" }).click();
+  await expect(t.getByText("Password changed.")).toBeVisible();
+  learner.password = next;
+  await logIn(t, learner.email, learner.password);
+  await expect(t).toHaveURL(/\/home$/);
+  await tester.close();
+  // The link works once (checked signed out: signed-in visitors are sent home).
+  const again = await newContext(browser);
+  const g = await again.newPage();
+  await g.goto(link);
+  await expect(g.getByText(/not valid any more/)).toBeVisible();
+  await again.close();
 });

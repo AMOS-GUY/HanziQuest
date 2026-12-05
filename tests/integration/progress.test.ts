@@ -34,6 +34,8 @@ function ink(hanzi: string, seed = 1) {
 
 async function newUser(timezone = "UTC") {
   const r = await registerUser(prisma, {
+    acceptTerms: true,
+    confirmAge: true,
     displayName: "P",
     email: uniqueEmail("progress"),
     password: "password-1234",
@@ -251,6 +253,33 @@ describe("mastery, reviews and streaks", () => {
     expect(hao.guidedAttempts).toBe(0);
     expect(hao.independentAttempts).toBe(1);
     expect(await prisma.reviewSchedule.count({ where: { userId: user } })).toBe(2);
+  });
+
+  it("puts weak characters ahead of an earlier-due strong one, without changing schedules (V3 A)", async () => {
+    const user = await newUser();
+    const ni = await exercise(lesson1, "char:你:freehand");
+    const hao = await exercise(lesson1, "char:好:freehand");
+    // 你 remembered two days ago: due one day ago. 好 written wrongly a day ago: due ten
+    // minutes later than 你, but never remembered.
+    await submitAttempt(prisma, user, write(ni.id, ["你"]), {
+      now: new Date(Date.now() - 2 * DAY),
+    });
+    await submitAttempt(prisma, user, write(hao.id, ["你"]), { now: new Date(Date.now() - DAY) });
+    const schedules = await prisma.reviewSchedule.findMany({
+      where: { userId: user },
+      orderBy: { dueAt: "asc" },
+      include: { character: { select: { hanzi: true } } },
+    });
+    expect(schedules.map((s) => s.character.hanzi)).toEqual(["你", "好"]);
+    const due = await getDueReviews(prisma, user);
+    expect(due.map((d) => d.hanzi)).toEqual(["好", "你"]);
+    expect(due.every((d) => d.kind === "scheduled" && d.repeatedMistake === false)).toBe(true);
+    // Listing the queue writes nothing.
+    expect(
+      (
+        await prisma.reviewSchedule.findMany({ where: { userId: user }, orderBy: { dueAt: "asc" } })
+      ).map((s) => ({ ...s, character: undefined })),
+    ).toEqual(schedules.map((s) => ({ ...s, character: undefined })));
   });
 
   it("makes characters due for review and records review XP", async () => {

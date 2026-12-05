@@ -61,7 +61,7 @@ export default async function WelcomePage({
       <section className="grid flex-1 items-center gap-6 py-6 sm:gap-10 sm:py-10 md:grid-cols-2 md:py-16">
         <div className="order-2 md:order-1">
           <p className="bg-accent text-accent-foreground mb-3 inline-block rounded-full px-3 py-1 text-sm font-bold">
-            Public beta
+            Invite-only beta
           </p>
           <h1 className="text-4xl leading-tight font-black sm:text-5xl">
             Learn to write Chinese characters,{" "}

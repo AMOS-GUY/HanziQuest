@@ -278,6 +278,36 @@ Target public beta: **2026-12-08**.
 - [x] Flaky `disputes.spec.ts` fixed (picked another run's dispute; navigated before the decision saved)
 - [ ] Practice pages' `<h1>` is in open PR #49; practice runner and Home not changed (open PR overlap); no real screen-reader pass yet
 
+### Product expansion sprint (2026-12-05): audit and backlog in `docs/SPRINT_EXPANSION_AUDIT.md`
+
+- [x] Batch 1 (`feat/learner-library`): character library with search (hanzi, pinyin with or without tones, meaning) and filters (new, learning, familiar, mastered, due, needs work); word list with search; per-character writing history (recall, technique and guided kept apart); "needs work" suggestions on Home (D-090). Read-only, no migration
+- [x] Batch 1 merged: PR #77 (`7fca555`)
+- [x] Batch 2 merged: PR #78 (`9206e7c`). Batch 3 merged: PR #79 (`6e63a11`). Batch 4 merged: PR #80 (`695a9d8`)
+- [x] Batch 2 (`feat/progress-analytics`): six-week activity calendar, XP per week, recall accuracy over 30 days (all and review rounds), lessons done, learner levels derived from total XP (no new rewards). Study time deliberately not shown (device durations aren't trustworthy)
+- [x] Batch 3 (`feat/saved-words`): saved words on the word page, Saved filter with count on the word list (D-091, migration `20261205095010_saved_words`, expand-only)
+- [x] Pilot: release notes for `pilot-testing-v2`, `docs/PILOT_FEEDBACK_BACKLOG.md` (structured, no personal data), LOCAL_TESTING note
+- [x] Batch 4 (`feat/weak-practice`): `/practice/weak`, a round of up to 8 "needs work" characters written from memory (weakest first), started from Home or the library filter. Sessionless practice like a character page, so the XP caps and the "only a due review advances the schedule" rule apply unchanged
+- [ ] Later: quests and weekly challenges (need an XP decision), opt-in leaderboards (need owner privacy approval). Admin completeness checks already exist (`/admin/content-quality`)
+
+### HanziQuest V3 (2026-12-05): proposals and gaps in `docs/V3_PROPOSALS.md`
+
+- [x] Quality: fresh integration test database per run (D-092); character library search, filters and pagination in SQL with equivalence tests (D-093). PR #82
+- [x] Reviews: rounds start with the most at-risk characters (ordering only, intervals unchanged, D-094); review dashboard (streak, 30-day remembered share, repeated mistakes); round summary of missed characters. PR #83
+- [x] Personal plan: Home "Today's plan" and three weekly challenges with no rewards (D-095). PR #84
+- [x] Pronunciation: tone contours from the pinyin; Listen plays recordings, else the device's Mandarin voice, clearly labelled (D-096). PR #85
+- [x] Practice checks: `/checks`, server-scored multiple choice (meaning, pinyin, character, tone), timed mode, results and history; no XP, not an exam (D-097, migration `20261205134919_practice_checks`). PR #86
+- [ ] Radicals and components: blocked on reviewed data (V3_PROPOSALS §1)
+- [ ] Formal practice exam: blocked by D-060 (§2). Challenge rewards, leaderboards, reminders: owner decisions (§3–5)
+- [ ] Admin editors for the above, offline use of the new pages: not started (§8)
+
+### Release-readiness pass (2026-12-05)
+
+- [x] Security: the DashScope key committed by accident in PR #82's first commit no longer works (the provider rejects it with 401 in every region). A scan of all history, branches, tags, PR heads, PR and issue text, and the last 60 CI logs found no other secrets. See SECURITY.md, "Incident 2026-12-05"
+- [x] Word list in SQL with pagination (D-098)
+- [x] Offline acceptance for V3: pages fall back offline; an interrupted practice check keeps its answers and submits after reconnecting; offline writing syncs into the library and Home (D-099)
+- [x] Admin lessons list: title search, status filters, readiness from the content-quality rule (D-100)
+- [x] Owner turned on secret scanning and push protection (2026-12-06). Verified enabled; 0 alerts (SECURITY.md, "Secret scanning")
+
 ## Session log
 
 ### 2026-11-10 — Session 1 (M0 + M1)

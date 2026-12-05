@@ -124,7 +124,16 @@ export function checkEnvironment(
         problem: "is raised above 50; only test servers should do this",
         fatal: false,
       });
-    if (!env.SENTRY_DSN)
+    // D-088: the staging pilot's privacy notice says no external error-reporting service is
+    // used, so staging refuses to start with SENTRY_DSN set. The value is never printed.
+    if (appEnv === "staging" && env.SENTRY_DSN?.trim())
+      issues.push({
+        name: "SENTRY_DSN",
+        problem:
+          "must be unset on staging: the pilot privacy notice says no external error reporting is used (D-088)",
+        fatal: true,
+      });
+    else if (!env.SENTRY_DSN && appEnv !== "staging")
       issues.push({
         name: "SENTRY_DSN",
         problem: "is not set; errors go to logs only",
@@ -148,7 +157,7 @@ export function checkEnvironment(
       issues.push({
         name: "PASSWORD_RESET_LINKS",
         problem:
-          "is 'on': staff can create password reset links. Only after the owner approves the procedure in SECURITY.md",
+          "is 'on': staff can create password reset links. Approved for the staging pilot only (D-089); production needs the owner's approval of the procedure in SECURITY.md",
         fatal: false,
       });
     if (env.RATE_LIMIT_STORE === "memory")

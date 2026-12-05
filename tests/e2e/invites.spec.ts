@@ -43,6 +43,7 @@ test("invite-only registration: a code is required and works only as often as al
     await page.getByLabel("Your name").fill("Invited");
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Password", { exact: true }).fill(throwawayPassword());
+    await page.getByRole("checkbox", { name: /at least 16/ }).check();
     await page.getByRole("checkbox", { name: /beta terms/ }).check();
     await page.getByRole("button", { name: "Create account" }).click();
   };
@@ -57,6 +58,7 @@ test("invite-only registration: a code is required and works only as often as al
   await page.getByLabel("Your name").fill("Invited");
   await page.getByLabel("Email").fill(uniqueEmail("invited"));
   await page.getByLabel("Password", { exact: true }).fill(throwawayPassword());
+  await page.getByRole("checkbox", { name: /at least 16/ }).check();
   await page.getByRole("checkbox", { name: /beta terms/ }).check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page).toHaveURL(/\/onboarding$/, { timeout: 20_000 });
@@ -68,6 +70,7 @@ test("invite-only registration: a code is required and works only as often as al
   await again.getByLabel("Your name").fill("Second");
   await again.getByLabel("Email").fill(uniqueEmail("second"));
   await again.getByLabel("Password", { exact: true }).fill(throwawayPassword());
+  await again.getByRole("checkbox", { name: /at least 16/ }).check();
   await again.getByRole("checkbox", { name: /beta terms/ }).check();
   await again.getByRole("button", { name: "Create account" }).click();
   await expect(again.getByText(/invite code is not valid/)).toBeVisible({ timeout: 20_000 });

@@ -229,6 +229,8 @@ model User {
   xpTransactions      XPTransaction[]
   achievements        UserAchievement[]
   dailyActivities     DailyActivity[]
+  savedWords          SavedWord[]
+  practiceChecks      PracticeCheck[]
   streak              Streak?
   devices             Device[]
   syncEvents          SyncEvent[]
@@ -270,6 +272,10 @@ model Profile {
   /// When the learner accepted the beta terms and privacy notice, and which version.
   termsAcceptedAt        DateTime?
   termsVersion           String?
+  /// When the learner confirmed the minimum age at registration (O-4, D-087). Self-declared.
+  ageConfirmedAt         DateTime?
+  /// The minimum age they confirmed (MINIMUM_AGE at the time).
+  ageConfirmedMinimum    Int?
   createdAt              DateTime        @default(now())
   updatedAt              DateTime        @updatedAt
 
@@ -538,6 +544,7 @@ model Vocabulary {
   characters VocabularyCharacter[]
   lessons    LessonVocabulary[]
   exercises  Exercise[]
+  savedBy    SavedWord[]
 
   @@unique([simplified, pinyin])
 }
@@ -552,6 +559,21 @@ model VocabularyCharacter {
 
   @@id([vocabularyId, position])
   @@index([characterId])
+}
+
+/// A word the learner saved to their own list (sprint batch C, D-091). Learner-owned, no audit
+/// entry (like attempts); deleted with the account.
+model SavedWord {
+  userId       String
+  vocabularyId String
+  createdAt    DateTime @default(now())
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vocabulary Vocabulary @relation(fields: [vocabularyId], references: [id], onDelete: Cascade)
+
+  @@id([userId, vocabularyId])
+  @@index([userId, createdAt])
+  @@index([vocabularyId])
 }
 
 model LessonVocabulary {
@@ -1256,22 +1278,44 @@ model Feedback {
 /// once when created. Redemption is atomic: `uses` is incremented with a guarded update inside
 /// the registration transaction.
 model BetaInvite {
-  id          String    @id @default(cuid())
-  codeHash    String    @unique
+  id                 String                    @id @default(cuid())
+  codeHash           String                    @unique
   /// Who or what the invite is for (e.g. "Pilot school A"). Avoid personal data.
-  label       String
-  maxUses     Int       @default(1)
-  uses        Int       @default(0)
-  expiresAt   DateTime?
-  revokedAt   DateTime?
+  label              String
+  maxUses            Int                       @default(1)
+  uses               Int                       @default(0)
+  expiresAt          DateTime?
+  revokedAt          DateTime?
   /// Creator's user id. Deliberately not a foreign key: User.inviteId already references this
   /// table, and the backup/restore tools require an acyclic foreign-key graph. The audit log
   /// records who created each invite.
-  createdById String?
-  createdAt   DateTime  @default(now())
-  users       User[]    @relation("InviteRedemptions")
+  createdById        String?
+  createdAt          DateTime                  @default(now())
+  /// What the invite is for (D-088). GENERAL keeps the D-041 behaviour and is refused on
+  /// staging; SYNTHETIC needs an @example.test email (D-056); PILOT_TESTER is single-use, valid
+  /// 1-7 days and takes one of the two lifetime pilot slots when redeemed (D-086).
+  purpose            InvitePurpose             @default(GENERAL)
+  users              User[]                    @relation("InviteRedemptions")
+  pilotRegistrations PilotTesterRegistration[]
 
   @@index([createdAt])
+  @@index([purpose])
+}
+
+enum InvitePurpose {
+  GENERAL
+  SYNTHETIC
+  PILOT_TESTER
+}
+
+/// Lifetime ledger of successful pilot tester registrations (D-088). One row per redeemed
+/// PILOT_TESTER invite, written in the registration transaction. Deliberately no link to the
+/// User: deleting a tester's account keeps the slot used. No personal data. Append-only.
+model PilotTesterRegistration {
+  id           String     @id @default(cuid())
+  inviteId     String     @unique
+  registeredAt DateTime   @default(now())
+  invite       BetaInvite @relation(fields: [inviteId], references: [id], onDelete: Restrict)
 }
 
 /// Staff-issued, single-use password reset link (integration audit, D-045). There is no email
@@ -1413,4 +1457,28 @@ model HandwritingDispute {
   @@index([status, createdAt])
   @@index([userId, createdAt])
   @@index([reviewerId])
+}
+
+/// A low-stakes multiple-choice self-check (V3 D, D-096). Not an exam: no XP, no mastery, no
+/// level claim. Questions and answers are chosen on the server and stored here; the browser
+/// never receives the answers before submitting. Learner-owned, deleted with the account.
+model PracticeCheck {
+  id          String    @id @default(cuid())
+  userId      String
+  timed       Boolean   @default(false)
+  /// [{ kind, characterId, optionIds[], answer }] — server only until submitted.
+  items       Json
+  /// Chosen option index per question (null = unanswered), set once on submission.
+  answers     Json?
+  correct     Int?
+  total       Int
+  /// Timed check submitted after the limit, by the server clock.
+  overTime    Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  submittedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, submittedAt])
+  @@index([userId, createdAt])
 }
