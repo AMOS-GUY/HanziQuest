@@ -6,6 +6,7 @@ import { validateCurriculumContent } from "@/features/curriculum/validate-conten
 import { loadStrokeData } from "@/features/curriculum/stroke-data";
 import { submitAttempt } from "@/features/exercises/attempts";
 import { startReviewSession } from "@/features/learning/sessions";
+import { challengeProgress, getDayAndWeek } from "@/features/learning/plan";
 import { getLearnerStats } from "@/features/progress/learner-stats";
 import { fromMakeMeAHanzi } from "@/features/handwriting/reference";
 import { toInk } from "../support/handwriting-fixtures";
@@ -155,5 +156,35 @@ describe("learner stats", () => {
     // Outside the 30-day window nothing is counted.
     const far = new Date(Date.now() + 60 * 86_400_000);
     expect((await getLearnerStats(prisma, user, far)).recall.all.attempts).toBe(0);
+  });
+});
+
+describe("today and this week (V3 E/F)", () => {
+  it("counts recall days, distinct characters remembered in reviews, and writes nothing", async () => {
+    const user = await newUser();
+    // A Wednesday, so Monday and Tuesday of the same week are in range.
+    const wed = new Date("2027-01-06T10:00:00Z");
+    const mon = new Date("2027-01-04T10:00:00Z");
+    const lastSun = new Date("2027-01-03T10:00:00Z");
+    await write(user, "你", "你", { now: lastSun }); // previous week: not counted
+    await write(user, "好", "好", { now: mon });
+    const r = await startReviewSession(prisma, user, wed);
+    await write(user, "你", "你", { sessionId: r.session.id, now: wed });
+    const xpBefore = await prisma.xPTransaction.count({ where: { userId: user } });
+
+    const facts = await getDayAndWeek(prisma, user, "UTC", wed);
+    expect(facts.week).toEqual({
+      start: "2027-01-04",
+      recallDays: 2,
+      reviewRemembered: 1,
+      lessonsCompleted: 0,
+    });
+    expect(facts.today).toEqual({ reviews: 1, lessons: 0 });
+    // Challenges have no reward: computing them awards nothing.
+    expect(challengeProgress(facts.week).find((c) => c.key === "recall-days")).toMatchObject({
+      value: 2,
+      done: false,
+    });
+    expect(await prisma.xPTransaction.count({ where: { userId: user } })).toBe(xpBefore);
   });
 });

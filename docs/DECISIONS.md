@@ -18,6 +18,28 @@ With neither, nothing is shown, so audio never blocks learning. Nothing plays by
 
 No audio files were added or generated, no external speech service is called, and speech recognition isn't used. Recordings remain a content gap: they need a licensed source and the owner's approval (D-060 rules apply to them as content).
 
+## 2026-12-05 — HanziQuest V3 (Home plan and challenges)
+
+**D-095 · Today's plan and weekly challenges are deterministic and reward-free.** Home shows
+"Today's plan" (`features/learning/plan.ts`):
+
+- due reviews first;
+- then the next lesson;
+- extra practice for characters that need work;
+- the daily XP goal.
+
+Steps are ticked from today's own records: a review done, a lesson finished, the goal met. Steps that don't apply are left out.
+
+"This week" shows three challenges that reset on Monday in the learner's time zone:
+
+- write from memory on 3 days;
+- remember 15 distinct characters in reviews;
+- finish 2 lessons.
+
+The owner hasn't approved new XP sources (V3 brief), so challenges have no reward. `CHALLENGE_REWARDS` is `{ active: false, xp: 0 }`, nothing reads it, and tests pin that computing challenges awards nothing. Activating rewards needs an owner decision and a server-side award path with its own anti-abuse review.
+
+No new data is collected, and no durations are shown, because device time is untrusted. Engineering choice within the V3 brief.
+
 ## 2026-12-05 — HanziQuest V3
 
 **D-093 · The character library runs in SQL.** Search (hanzi, pinyin with or without tones, v
