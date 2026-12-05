@@ -82,7 +82,7 @@ export function foldPinyin(text: string): string {
  * Letters only, for comparing pinyin with or without spaces and tone numbers ("ni3 hao3"). "v"
  * is the usual keyboard spelling of ü and never occurs otherwise, so it folds to "u".
  */
-function pinyinKey(text: string): string {
+export function pinyinKey(text: string): string {
   return foldPinyin(text)
     .replace(/v/g, "u")
     .replace(/[^a-z]/g, "");
@@ -93,7 +93,7 @@ export function normalizeQuery(raw: unknown): string {
   return raw.trim().slice(0, MAX_QUERY_LENGTH);
 }
 
-const HAN = /\p{Script=Han}/u;
+export const HAN = /\p{Script=Han}/u;
 
 export interface Searchable {
   hanzi: string;

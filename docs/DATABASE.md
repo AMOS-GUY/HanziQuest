@@ -73,7 +73,8 @@ character FAMILIAR or MASTERED.
 
 `npm run db:local` runs a real PostgreSQL 18 server from the `embedded-postgres` binaries in
 `.local/postgres` (port 5433, UTF-8). No Docker needed. It creates `hanziquest` and
-`hanziquest_test`.
+`hanziquest_test`. `npm run test:integration` drops and recreates `hanziquest_test` at the start
+of every run (D-092), so keep nothing there.
 
 ```bash
 npm run db:local        # keep running in its own terminal
