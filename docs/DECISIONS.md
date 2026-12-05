@@ -25,6 +25,7 @@ The review page now shows:
 The round summary lists the characters missed in that round.
 
 Why not change intervals or ease: mastery and schedules are replayed from every attempt (D-020). A new formula would silently move every learner's existing schedule and mastery level on their next attempt, and change the pinned measurement findings. That needs retention evidence from real use and the owner's agreement. Ordering changes none of it: no schedule, mastery or XP value changes, and offline sync is unaffected because the queue is never stored. Engineering choice within the V3 brief.
+
 ## 2026-12-05 — HanziQuest V3
 
 **D-093 · The character library runs in SQL.** Search (hanzi, pinyin with or without tones, v
