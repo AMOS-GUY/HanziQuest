@@ -8,6 +8,7 @@ import { submitAttempt } from "@/features/exercises/attempts";
 import {
   getCharacterLibrary,
   getPracticeSuggestions,
+  getWeakPracticeExerciseIds,
   getWordList,
   getWritingHistory,
 } from "@/features/learning/library";
@@ -161,6 +162,20 @@ describe("character library", () => {
 
     const suggestions = await getPracticeSuggestions(prisma, user, 5);
     expect(suggestions[0]?.hanzi).toBe("你");
+
+    // The practice round uses a visible free-writing exercise per weak character.
+    const round = await getWeakPracticeExerciseIds(prisma, user);
+    expect(round.length).toBeGreaterThanOrEqual(1);
+    const first = await prisma.exercise.findUniqueOrThrow({
+      where: { id: round[0]! },
+      select: { type: true, status: true, character: { select: { hanzi: true } } },
+    });
+    expect(first).toEqual({
+      type: "FREEHAND_WRITING",
+      status: "PUBLISHED",
+      character: { hanzi: "你" },
+    });
+    expect(await getWeakPracticeExerciseIds(prisma, await newUser())).toEqual([]);
 
     const notStarted = await getCharacterLibrary(prisma, user, { filter: "not-started" });
     expect(notStarted.characters.map((c) => c.hanzi)).toContain("我");

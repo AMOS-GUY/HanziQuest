@@ -4,7 +4,13 @@
  */
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
-import { completeOnboarding, register, throwawayPassword, uniqueEmail } from "./helpers";
+import {
+  completeOnboarding,
+  register,
+  throwawayPassword,
+  uniqueEmail,
+  writeOnCanvas,
+} from "./helpers";
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -28,6 +34,11 @@ test("search, filter and open a character with an empty history", async ({ page 
   await page.getByRole("link", { name: "Show all characters" }).click();
   await expect(page).toHaveURL(/\/characters$/);
 
+  // Nothing needs work yet: the practice round sends the learner back to the filter.
+  await page.goto("/practice/weak");
+  await expect(page).toHaveURL(/\/characters\?filter=needs-work$/);
+
+  await page.goto("/characters");
   await page.locator("a[href='/characters/%E4%BD%A0']").click();
   await expect(page.getByRole("heading", { name: "Your writing" })).toBeVisible();
   await expect(page.getByText("Not practised yet")).toBeVisible();
@@ -93,4 +104,31 @@ test("save a word and find it under Saved", async ({ page }, info) => {
   await expect(page.getByRole("button", { name: "Save word" })).toBeVisible();
   await page.goto("/vocabulary?saved=1");
   await expect(page.getByText("No saved words yet")).toBeVisible();
+});
+
+test("a missed character shows up on Home and starts a practice round", async ({ page }, info) => {
+  await register(page, "Weak Learner", uniqueEmail(info.project.name), throwawayPassword());
+  await completeOnboarding(page);
+
+  // Write 我 where 你 was asked: a failed recall.
+  await page.goto("/practice/character/你");
+  await page.getByRole("button", { name: "Skip" }).click();
+  await expect(page.getByRole("img", { name: /Writing area/ })).toBeVisible();
+  await writeOnCanvas(page, "我");
+  await page.getByRole("button", { name: "Check" }).click();
+  await expect(page.getByRole("group", { name: "Result" })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+
+  await expect(async () => {
+    await page.goto("/home");
+    await expect(page.getByRole("list", { name: "Characters that need work" })).toContainText(
+      "你",
+      {
+        timeout: 2_000,
+      },
+    );
+  }).toPass({ timeout: 20_000 });
+  await page.getByRole("link", { name: "Practise these" }).click();
+  await expect(page).toHaveURL(/\/practice\/weak$/);
+  await expect(page.getByRole("img", { name: /Writing area/ })).toBeVisible();
 });

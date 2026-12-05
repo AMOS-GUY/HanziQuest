@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Search } from "lucide-react";
+import { PenLine, Search } from "lucide-react";
 import { LibraryTabs } from "@/components/characters/library-tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,11 @@ import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/database/prisma";
-import { getCharacterLibrary, type LibraryCharacter } from "@/features/learning/library";
+import {
+  getCharacterLibrary,
+  WEAK_ROUND_SIZE,
+  type LibraryCharacter,
+} from "@/features/learning/library";
 import {
   LIBRARY_FILTER_LABELS,
   LIBRARY_FILTERS,
@@ -108,6 +112,14 @@ export default async function CharactersPage({
           ))}
         </ul>
       </nav>
+
+      {filter === "needs-work" && characters.length > 0 ? (
+        <Button asChild className="self-start">
+          <Link href="/practice/weak">
+            <PenLine aria-hidden /> Practise up to {WEAK_ROUND_SIZE} of them
+          </Link>
+        </Button>
+      ) : null}
 
       <p className="text-muted-foreground text-sm" role="status">
         {characters.length} of {total} character{total === 1 ? "" : "s"}
