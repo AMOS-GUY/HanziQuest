@@ -2,6 +2,30 @@
 
 Newest first. Each entry: decision, why, consequences.
 
+## 2026-12-05 — HanziQuest V3 (review)
+
+**D-094 · Review rounds put the most at-risk characters first; intervals don't change.**
+`features/review/priority.ts` ranks due reviews by:
+
+- lateness relative to the interval (capped at 3);
+- weak recall (1 − success rate);
+- repeated mistakes (3 or more lapses, +0.5);
+- a technique fault on the last recall (+0.25).
+
+Ties go to the earlier due time, then the character id. `getDueReviews` scans up to 500 due schedules and takes the first round from that ranking.
+
+The review page now shows:
+
+- due now and over a day late;
+- a review streak (days in a row with a review, which survives until the day ends);
+- reviews and remembered share over 30 days;
+- one deterministic suggestion;
+- the characters forgotten repeatedly, linked to guided practice.
+
+The round summary lists the characters missed in that round.
+
+Why not change intervals or ease: mastery and schedules are replayed from every attempt (D-020). A new formula would silently move every learner's existing schedule and mastery level on their next attempt, and change the pinned measurement findings. That needs retention evidence from real use and the owner's agreement. Ordering changes none of it: no schedule, mastery or XP value changes, and offline sync is unaffected because the queue is never stored. Engineering choice within the V3 brief.
+
 ## 2026-12-05 — Product expansion sprint
 
 **D-091 · Saved words are learner-owned bookmarks, without audit entries.** New table
