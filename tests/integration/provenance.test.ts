@@ -29,6 +29,8 @@ let editor: Actor;
 beforeAll(async () => {
   await ensureRoles(prisma);
   const r = await registerUser(prisma, {
+    acceptTerms: true,
+    confirmAge: true,
     displayName: "editor",
     email: uniqueEmail("prov"),
     password: "password-1234",

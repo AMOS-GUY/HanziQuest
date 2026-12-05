@@ -4,8 +4,12 @@ import { Card } from "@/components/ui/card";
 import { AdminForm } from "@/components/admin/admin-form";
 import { prisma } from "@/lib/database/prisma";
 import { requirePagePermission } from "@/lib/auth/session";
-import { setFeedbackStatusAction } from "@/features/feedback/actions";
-import { FEEDBACK_LABEL } from "@/features/feedback/feedback";
+import { deleteFeedbackAction, setFeedbackStatusAction } from "@/features/feedback/actions";
+import {
+  FEEDBACK_DELETION_REASON_LABEL,
+  FEEDBACK_DELETION_REASONS,
+  FEEDBACK_LABEL,
+} from "@/features/feedback/feedback";
 import { cn } from "@/lib/utilities/cn";
 
 export const metadata = { title: "Feedback" };
@@ -31,6 +35,8 @@ export default async function AdminFeedbackPage({
   ]);
   const count = new Map(counts.map((c) => [c.status, c._count]));
   const canSeeUsers = viewer.permissions.has("users:read");
+  // D-088: Super Admin only; the action and the service check it again.
+  const canDelete = viewer.permissions.has("feedback:delete");
 
   return (
     <div className="flex flex-col gap-4">
@@ -113,6 +119,35 @@ export default async function AdminFeedbackPage({
                     ]}
                   />
                 </details>
+                {canDelete ? (
+                  <details>
+                    <summary className="text-danger cursor-pointer text-sm font-bold">
+                      Delete
+                    </summary>
+                    <p className="text-muted-foreground mt-2 text-sm">
+                      Deletes this item now, before the 90-day retention ends. It can&apos;t be
+                      undone. The audit log records the reason, never the message.
+                    </p>
+                    <AdminForm
+                      className="mt-3"
+                      action={deleteFeedbackAction.bind(null, f.id)}
+                      submitLabel="Delete feedback"
+                      pendingLabel="Deleting…"
+                      submitVariant="danger"
+                      fields={[
+                        {
+                          name: "reason",
+                          label: "Reason",
+                          type: "select",
+                          options: FEEDBACK_DELETION_REASONS.map((r) => ({
+                            value: r,
+                            label: FEEDBACK_DELETION_REASON_LABEL[r],
+                          })),
+                        },
+                      ]}
+                    />
+                  </details>
+                ) : null}
               </Card>
             </li>
           ))}

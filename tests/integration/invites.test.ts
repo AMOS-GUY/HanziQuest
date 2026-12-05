@@ -10,13 +10,22 @@ let actor: { id: string; roles: ["SUPER_ADMIN"] };
 const signUp = (inviteCode: string | undefined, email = uniqueEmail("inv")) =>
   registerUser(
     prisma,
-    { displayName: "I", email, password: "password-1234", acceptTerms: true, inviteCode },
+    {
+      displayName: "I",
+      email,
+      password: "password-1234",
+      acceptTerms: true,
+      confirmAge: true,
+      inviteCode,
+    },
     { requireInvite: true },
   );
 
 beforeAll(async () => {
   await ensureRoles(prisma);
   const r = await registerUser(prisma, {
+    acceptTerms: true,
+    confirmAge: true,
     displayName: "Admin",
     email: uniqueEmail("inv-admin"),
     password: "password-1234",
@@ -73,7 +82,13 @@ describe("invite-only registration", () => {
   it("does not use up the invite when the sign-up fails for another reason", async () => {
     const { invite, code } = await createInvite(prisma, actor, { label: "dup" });
     const email = uniqueEmail("taken");
-    await registerUser(prisma, { displayName: "X", email, password: "password-1234" });
+    await registerUser(prisma, {
+      acceptTerms: true,
+      confirmAge: true,
+      displayName: "X",
+      email,
+      password: "password-1234",
+    });
     expect(await signUp(code, email)).toEqual({ ok: false, error: "email_taken" });
     expect((await prisma.betaInvite.findUniqueOrThrow({ where: { id: invite.id } })).uses).toBe(0);
     expect((await signUp(code)).ok).toBe(true);

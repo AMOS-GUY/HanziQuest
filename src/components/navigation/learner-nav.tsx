@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BookOpen,
   ChartNoAxesColumn,
   Home,
   Map,
@@ -19,18 +20,21 @@ interface NavItem {
   href: string;
   label: string;
   icon: LucideIcon;
+  /** Other sections that belong to this item (the word list sits under Characters). */
+  also?: string[];
 }
 
 const ITEMS: NavItem[] = [
   { href: "/home", label: "Home", icon: Home },
   { href: "/learn", label: "Learn", icon: Map },
   { href: "/review", label: "Review", icon: RefreshCcw },
+  { href: "/characters", label: "Characters", icon: BookOpen, also: ["/vocabulary"] },
   { href: "/progress", label: "Progress", icon: ChartNoAxesColumn },
   { href: "/profile", label: "Profile", icon: UserRound },
 ];
 
-function isActive(pathname: string, href: string) {
-  return pathname === href || pathname.startsWith(`${href}/`);
+function isActive(pathname: string, href: string, also: readonly string[] = []) {
+  return [href, ...also].some((h) => pathname === h || pathname.startsWith(`${h}/`));
 }
 
 export function LearnerSidebar({ showAdmin }: { showAdmin: boolean }) {
@@ -42,14 +46,14 @@ export function LearnerSidebar({ showAdmin }: { showAdmin: boolean }) {
         <Wordmark />
       </Link>
       <nav aria-label="Main" className="flex flex-col gap-1">
-        {ITEMS.map(({ href, label, icon: Icon }) => (
+        {ITEMS.map(({ href, label, icon: Icon, also }) => (
           <Link
             key={href}
             href={href}
-            aria-current={isActive(pathname, href) ? "page" : undefined}
+            aria-current={isActive(pathname, href, also) ? "page" : undefined}
             className={cn(
               "text-muted-foreground hover:bg-surface-muted flex items-center gap-3 rounded-xl px-3 py-2.5 font-bold transition-colors",
-              isActive(pathname, href) && "bg-accent text-accent-foreground hover:bg-accent",
+              isActive(pathname, href, also) && "bg-accent text-accent-foreground hover:bg-accent",
             )}
           >
             <Icon className="size-5" aria-hidden />
@@ -89,14 +93,14 @@ export function LearnerBottomNav() {
       className="border-border bg-surface fixed inset-x-0 bottom-0 z-40 border-t-2 pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       <ul className="mx-auto flex max-w-md justify-around">
-        {ITEMS.map(({ href, label, icon: Icon }) => (
+        {ITEMS.map(({ href, label, icon: Icon, also }) => (
           <li key={href}>
             <Link
               href={href}
-              aria-current={isActive(pathname, href) ? "page" : undefined}
+              aria-current={isActive(pathname, href, also) ? "page" : undefined}
               className={cn(
-                "text-muted-foreground flex min-w-14 flex-col items-center gap-0.5 px-1.5 py-2 text-xs font-bold",
-                isActive(pathname, href) && "text-primary",
+                "text-muted-foreground flex min-w-12 flex-col items-center gap-0.5 px-1 py-2 text-[0.7rem] font-bold",
+                isActive(pathname, href, also) && "text-primary",
               )}
             >
               <Icon className="size-6" aria-hidden />

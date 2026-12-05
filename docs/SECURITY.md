@@ -24,7 +24,19 @@
   results are ignored.
 - Attempt replay is idempotent (`clientEventId` is unique). Reusing another user's id returns 409.
 - Attempts are accepted only for published exercises in published lessons, with a bounded
-  payload and timestamp. Locked lessons can't be started.
+  payload. Locked lessons can't be started.
+- **Progression comes only from reached content (D-085, M18).** An attempt at content the
+  learner hasn't reached is preview practice. It is graded and stored, with no XP, mastery,
+  schedule, streak, achievement, completion or unlock. The server decides, and client flags are
+  ignored.
+- **The server decides attempt time (D-085).** Online attempts take the server's clock. Offline
+  attempts keep the device's time only after the server-recorded session start or first lesson
+  download on that device. The client's claim is kept for diagnostics only. Within that
+  window, the device's clock is still trusted: a learner can choose times between the first
+  download and now. This is a documented residual risk (`docs/m18/M18-security-review.md`).
+- **Attempts must fit their session (D-085).** The session must be the learner's own and not
+  finished. Its lesson must contain the exercise, or, for a review, the character must be under
+  review.
 - Placement answers are graded on the server from a question plan derived from the assessment
   id. Correct answers are never sent to the browser.
 - Guided-practice mistake counts are client-reported and labelled as such. They never count
@@ -141,10 +153,11 @@ All of them are shared across instances through PostgreSQL in production.
 6. **Account deletion is immediate and permanent**, with no grace period. The interface says so
    before confirming.
 
-## Password reset procedure (draft, needs owner approval)
+## Password reset procedure
 
-**Not approved.** This is a draft for the owner. Until the owner approves it, leave
-`PASSWORD_RESET_LINKS` unset in production. The admin card then says the feature is turned off,
+**Approved for the staging pilot only (D-089, 2026-12-04).** `render.staging.yaml` sets
+`PASSWORD_RESET_LINKS=on`. For production it is still a draft: leave `PASSWORD_RESET_LINKS`
+unset there until the owner approves it. The admin card then says the feature is turned off,
 and every link is refused.
 
 ### Who can create a link
@@ -291,6 +304,67 @@ and suspended accounts get a real 404.
 | Integrity     | No code path changes grading or progress (snapshot tests). Transitions are single conditional updates (concurrency tests).                      |
 | Minimisation  | No free text. Ink is not copied. Audit entries carry codes only. The queue shows no learner identifiers. Failure logs hold the error type only. |
 | Deletion      | Disputes are deleted with the learner's account. A reviewer's findings survive their account (reviewer cleared, role kept).                     |
+
+## Incident 2026-12-05: a third-party API key in a pull request
+
+- **What happened:** a local `secrets.env` holding a DashScope (Alibaba Model Studio) API key
+  was in the working folder. It belongs to a different project and is unrelated to HanziQuest.
+  An automated `git add -A` committed it in the first commit of PR #82. The file was removed in
+  the next commit, and the PR was squash-merged, so `main` never contained it. The commit is
+  still reachable through the PR's history.
+- **Response:**
+  - the key no longer works: the provider rejects it (HTTP 401 in every region, checked 2026-12-05);
+  - `*.env` and `secrets.*` are git-ignored;
+  - agents stage files by path, not with `git add -A`.
+- **Scan:** all commits on every branch, tag and PR head, PR and issue text, and recent CI logs.
+  No other secrets were found. The repository has no Actions secrets.
+- **History:** not rewritten. That would need a force-push, which project rules forbid, and it
+  can't remove GitHub's PR refs. Since the key is revoked, the leftover commit is harmless.
+- **Follow-up, 2026-12-06:** the owner turned on GitHub secret scanning and push protection.
+  Checked through the API (`security_and_analysis`): `secret_scanning` and
+  `secret_scanning_push_protection` are both `enabled`. `secret_scanning_non_provider_patterns`
+  and `secret_scanning_validity_checks` stay disabled.
+
+## Secret scanning
+
+| Setting                                | State (checked 2026-12-06) |
+| -------------------------------------- | -------------------------- |
+| Secret scanning                        | enabled                    |
+| Push protection                        | enabled                    |
+| Non-provider patterns, validity checks | disabled                   |
+| Alerts (any state)                     | 0                          |
+
+- **No alerts so far:** 0 alerts in any state, checked 2026-12-05 and again on 2026-12-06 after
+  more time for the historical scan.
+- **An empty list doesn't prove the historical scan is complete.** That can't be verified from
+  here. The scan-history API (`/secret-scanning/scan-history`) needs GitHub Advanced Security,
+  which this repository doesn't have (HTTP 404). GitHub's documentation gives no completion
+  indicator or duration for the first scan of existing history on a public repository.
+- **The DashScope key can never raise an alert.** GitHub's supported-patterns list (checked
+  2026-12-06) has no DashScope or Model Studio key pattern. Its only Alibaba entry is the
+  "Alibaba Cloud AccessKey ID" (`alibaba_cloud_access_key_id`, `alibaba_cloud_access_key_secret`).
+  So:
+  - secret scanning will never alert on the exposed key from the incident above, even once the
+    historical scan finishes;
+  - push protection would not have blocked that key either.
+- **Known exposure, still visible:** that key is invalid (HTTP 401 at every DashScope endpoint,
+  checked 2026-12-05). It is still readable in PR #82's history (commit `779701850`). The history
+  is not rewritten: it would need a force-push and can't remove GitHub's PR refs, so it stays
+  unless the owner decides otherwise.
+- **Our own scan is the evidence:** our full scan covered every commit on all branches, tags and
+  PR heads, PR and issue text, and recent CI logs (see the incident above). GitHub's empty alert
+  list is not that evidence.
+- **Optional, owner decision:** "non-provider patterns" (currently off) adds generic detection,
+  such as private keys and connection strings. GitHub doesn't document it as covering DashScope
+  keys. Custom patterns need Advanced Security.
+- **Alerts:** anyone working on the repository (people or AI agents) reports new alerts to the
+  owner. Only the owner dismisses or resolves an alert. The fix for a real secret is to revoke it
+  at the provider, not to dismiss the alert.
+- **Push protection:** if a push is blocked, remove the secret from the commits and push again.
+  Never bypass the block without the owner's approval.
+- **Prevention:** `*.env` and `secrets.*` are git-ignored. Stage files by path, and check
+  `git status` before committing. Push protection covers only supported provider formats, so these
+  habits remain the main defence for keys like DashScope's.
 
 ## Reporting
 

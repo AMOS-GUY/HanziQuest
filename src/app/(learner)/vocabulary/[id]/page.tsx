@@ -1,3 +1,5 @@
+import { Pronunciation } from "@/components/pronunciation/pronunciation";
+import { ToneContours } from "@/components/pronunciation/tone-contours";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -7,13 +9,17 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { requireUser } from "@/lib/auth/session";
 import { getVocabularyForLearner } from "@/features/learning/lesson-data";
+import { isWordSaved } from "@/features/learning/saved-words";
+import { prisma } from "@/lib/database/prisma";
+import { SaveWordButton } from "@/components/vocabulary/save-word-button";
 
 export const metadata: Metadata = { title: "Word" };
 
 export default async function VocabularyPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireUser();
+  const user = await requireUser();
   const word = await getVocabularyForLearner((await params).id);
   if (!word || word.lessons.length === 0) notFound();
+  const saved = await isWordSaved(prisma, user.id, word.id);
   const lesson = word.lessons[0]!.lesson;
 
   return (
@@ -35,11 +41,17 @@ export default async function VocabularyPage({ params }: { params: Promise<{ id:
           {word.partOfSpeech ? <Badge variant="muted">{word.partOfSpeech}</Badge> : null}
           {word.verification !== "VERIFIED" ? <Badge variant="warning">Provisional</Badge> : null}
         </div>
-        {word.audioUrl ? (
-          <audio controls src={word.audioUrl} className="mt-3">
-            Your browser cannot play audio.
-          </audio>
-        ) : null}
+        <div className="mt-3">
+          <SaveWordButton vocabularyId={word.id} initiallySaved={saved} />
+        </div>
+        <div className="mt-3 flex flex-col items-center gap-3">
+          <ToneContours pinyin={word.pinyin} />
+          <Pronunciation
+            text={word.simplified}
+            audioUrl={word.audioUrl}
+            label={`Listen to ${word.pinyin}`}
+          />
+        </div>
       </Card>
 
       {word.exampleZh ? (

@@ -149,6 +149,8 @@ beforeAll(async () => {
   });
   exerciseId = exercise.id;
   const r = await registerUser(prisma, {
+    acceptTerms: true,
+    confirmAge: true,
     displayName: "Replay",
     email: uniqueEmail("replay"),
     password: "password-1234",

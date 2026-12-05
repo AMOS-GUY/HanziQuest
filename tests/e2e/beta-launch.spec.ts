@@ -8,7 +8,7 @@ test("public beta pages are reachable and clearly marked as drafts", async ({ pa
   await expect(page.getByRole("heading", { name: "How the beta works" })).toBeVisible();
   for (const [link, heading] of [
     ["Privacy", "Privacy notice"],
-    ["Terms", "Beta terms of use"],
+    ["Terms", "Beta terms: private pilot"],
     ["Beta guide", "Beta testing guide"],
   ] as const) {
     await page.goto("/");
@@ -20,8 +20,17 @@ test("public beta pages are reachable and clearly marked as drafts", async ({ pa
   }
   await page.goto("/privacy");
   await expect(page.getByRole("note")).toContainText("not yet reviewed by a lawyer");
+  // D-087: the private two-tester pilot, the minimum age and no handwriting research.
+  const main = page.getByRole("article");
+  await expect(main).toContainText("at most two invited testers");
+  await expect(main).toContainText("at least 16");
+  await expect(
+    page.getByRole("heading", { name: "Handwriting research is not part of this pilot" }),
+  ).toBeVisible();
+  await expect(main).not.toContainText("spoken consent");
   await page.goto("/terms");
   await expect(page.getByRole("note")).toContainText("not yet reviewed by a lawyer");
+  await expect(page.getByRole("article")).toContainText("at least 16");
 });
 
 test("a learner sends feedback and staff triage it", async ({ page, browser }, testInfo) => {

@@ -55,6 +55,11 @@ npm run content:validate
 - Progress effects (XP, mastery, streaks) run inside the attempt transaction under a per-learner
   advisory lock (`features/progress/record.ts`). Mastery/SRS are replayed from
   `AttemptCharacterResult`; never update `CharacterMastery` or `ReviewSchedule` directly.
+- Attempt context is decided in `features/exercises/attempt-context.ts` (D-085): preview practice
+  of unreached content (`countsForProgress = false`, never call `applyAttemptProgress` for it),
+  server time for online attempts (`clientOccurredAt` is diagnostic only), offline time bounded
+  by the session start or `firstDownloadedAt`, and attempts must fit their session. Tests that
+  need past days pass `submitAttempt(..., { now })`, never a backdated client `occurredAt`.
 - Rate limiters are async (`await limiter.consume(key)`); production uses the PostgreSQL store.
 - Route handlers must read bodies with `readJson(request, maxBytes)` and be wrapped in
   `handleApi` (origin check, error mapping).
@@ -77,7 +82,8 @@ npm run content:validate
   never written) come from `getPlacementChecks`; they never write schedules (D-044).
 - Password reset links are staff-issued (D-045, `features/account/password-reset.ts`); only token
   hashes are stored. Policy is re-checked at use (`usableNow`), and `PASSWORD_RESET_LINKS` is off
-  in production until the owner approves (D-047). Playwright's :3100 server turns it on.
+  in production until the owner approves (D-047); staging has it on for the pilot (D-089).
+  Playwright's :3100 server turns it on.
 - ESLint forbids `dangerouslySetInnerHTML`, `innerHTML` and created scripts: the CSP relies on
   it (D-046).
 - Health: `/api/health/live` is liveness (no DB, Docker HEALTHCHECK); `/api/health` is readiness
@@ -133,5 +139,13 @@ npm run content:validate
   accuracy evidence. Replay uses `readOnlyClient`. Changing the engine or content changes the
   pinned findings in `tests/unit/handwriting-diagnostics.test.ts` on purpose: update them with a
   decision entry (D-066 to D-069).
+- Staging pilot (D-086 to D-088): invites have a `purpose`. Staging takes only `SYNTHETIC`
+  (`@example.test` emails) and `PILOT_TESTER` (single-use, 1-7 days). At most two pilot testers
+  ever: the `PilotTesterRegistration` ledger is append-only and has no User link; capacity
+  changes take `lockPilotCapacity` (`features/invites/pilot-capacity.ts`). Pilot testers stay
+  `LEARNER` only. `registerUser` itself requires age and terms. The retention job runs on staging
+  only, and staging refuses `SENTRY_DSN`. Feedback deletion is `feedback:delete` (Super Admin).
+- Raw SQL in tests or rehearsals: the local cluster's time zone isn't UTC, and timestamp columns
+  hold UTC. Use `now() at time zone 'UTC'`, never bare `now()`.
 - The service worker (`public/sw.js`) registers in production builds only. Bump `VERSION` in it
   when caching rules change. Test offline flows with `npm run build` + Playwright.

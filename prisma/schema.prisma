@@ -229,6 +229,8 @@ model User {
   xpTransactions      XPTransaction[]
   achievements        UserAchievement[]
   dailyActivities     DailyActivity[]
+  savedWords          SavedWord[]
+  practiceChecks      PracticeCheck[]
   streak              Streak?
   devices             Device[]
   syncEvents          SyncEvent[]
@@ -270,6 +272,10 @@ model Profile {
   /// When the learner accepted the beta terms and privacy notice, and which version.
   termsAcceptedAt        DateTime?
   termsVersion           String?
+  /// When the learner confirmed the minimum age at registration (O-4, D-087). Self-declared.
+  ageConfirmedAt         DateTime?
+  /// The minimum age they confirmed (MINIMUM_AGE at the time).
+  ageConfirmedMinimum    Int?
   createdAt              DateTime        @default(now())
   updatedAt              DateTime        @updatedAt
 
@@ -538,6 +544,7 @@ model Vocabulary {
   characters VocabularyCharacter[]
   lessons    LessonVocabulary[]
   exercises  Exercise[]
+  savedBy    SavedWord[]
 
   @@unique([simplified, pinyin])
 }
@@ -552,6 +559,21 @@ model VocabularyCharacter {
 
   @@id([vocabularyId, position])
   @@index([characterId])
+}
+
+/// A word the learner saved to their own list (sprint batch C, D-091). Learner-owned, no audit
+/// entry (like attempts); deleted with the account.
+model SavedWord {
+  userId       String
+  vocabularyId String
+  createdAt    DateTime @default(now())
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  vocabulary Vocabulary @relation(fields: [vocabularyId], references: [id], onDelete: Cascade)
+
+  @@id([userId, vocabularyId])
+  @@index([userId, createdAt])
+  @@index([vocabularyId])
 }
 
 model LessonVocabulary {
@@ -664,32 +686,38 @@ model LessonProgress {
 
 /// Immutable history of every exercise attempt. Derived state (mastery, reviews, XP) is recomputed from it.
 model ExerciseAttempt {
-  id            String        @id @default(cuid())
+  id                String        @id @default(cuid())
   /// Client-generated UUID; makes online submission and offline sync idempotent.
-  clientEventId String        @unique
-  userId        String
-  exerciseId    String
-  characterId   String?
-  sessionId     String?
-  deviceId      String?
-  curriculumId  String
-  mode          PracticeMode
-  result        AttemptResult
+  clientEventId     String        @unique
+  userId            String
+  exerciseId        String
+  characterId       String?
+  sessionId         String?
+  deviceId          String?
+  curriculumId      String
+  mode              PracticeMode
+  result            AttemptResult
   /// Overall score 0–100 where the engine supports it; null otherwise.
-  score         Float?
+  score             Float?
   /// Normalised strokes captured from the canvas.
-  strokeData    Json?
+  strokeData        Json?
   /// Per-dimension evaluation output from the handwriting engine.
-  evaluation    Json?
-  hintsUsed     Int           @default(0)
-  durationMs    Int?
-  /// When the learner made the attempt (client clock).
-  occurredAt    DateTime
+  evaluation        Json?
+  hintsUsed         Int           @default(0)
+  durationMs        Int?
+  /// Authoritative event time (D-085): server receipt for online attempts; for offline sync the
+  /// device's time, validated against the session start or the lesson's first download.
+  occurredAt        DateTime
+  /// The time the client claimed. Diagnostic only, never used for progression (D-085).
+  clientOccurredAt  DateTime?
+  /// False for preview practice of content the learner hasn't reached (D-085): graded and
+  /// stored, but no XP, mastery, schedule, streak, achievement or completion effect.
+  countsForProgress Boolean       @default(true)
   /// When the server stored it.
-  receivedAt    DateTime      @default(now())
+  receivedAt        DateTime      @default(now())
   /// Learner's local calendar day of `occurredAt` (their timezone at processing time).
-  localDate     DateTime?     @db.Date
-  xpAwarded     Int           @default(0)
+  localDate         DateTime?     @db.Date
+  xpAwarded         Int           @default(0)
 
   user       User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   exercise   Exercise         @relation(fields: [exerciseId], references: [id], onDelete: Restrict)
@@ -943,12 +971,15 @@ model SyncEvent {
 }
 
 model DownloadedContentVersion {
-  id             String   @id @default(cuid())
-  userId         String
-  deviceId       String
-  lessonId       String
-  contentVersion Int
-  downloadedAt   DateTime @default(now())
+  id                String   @id @default(cuid())
+  userId            String
+  deviceId          String
+  lessonId          String
+  contentVersion    Int
+  downloadedAt      DateTime @default(now())
+  /// First download of the lesson on this device; never moved by re-downloads. Offline attempts
+  /// may not predate it (D-085).
+  firstDownloadedAt DateTime @default(now())
 
   user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
   device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
@@ -1247,22 +1278,44 @@ model Feedback {
 /// once when created. Redemption is atomic: `uses` is incremented with a guarded update inside
 /// the registration transaction.
 model BetaInvite {
-  id          String    @id @default(cuid())
-  codeHash    String    @unique
+  id                 String                    @id @default(cuid())
+  codeHash           String                    @unique
   /// Who or what the invite is for (e.g. "Pilot school A"). Avoid personal data.
-  label       String
-  maxUses     Int       @default(1)
-  uses        Int       @default(0)
-  expiresAt   DateTime?
-  revokedAt   DateTime?
+  label              String
+  maxUses            Int                       @default(1)
+  uses               Int                       @default(0)
+  expiresAt          DateTime?
+  revokedAt          DateTime?
   /// Creator's user id. Deliberately not a foreign key: User.inviteId already references this
   /// table, and the backup/restore tools require an acyclic foreign-key graph. The audit log
   /// records who created each invite.
-  createdById String?
-  createdAt   DateTime  @default(now())
-  users       User[]    @relation("InviteRedemptions")
+  createdById        String?
+  createdAt          DateTime                  @default(now())
+  /// What the invite is for (D-088). GENERAL keeps the D-041 behaviour and is refused on
+  /// staging; SYNTHETIC needs an @example.test email (D-056); PILOT_TESTER is single-use, valid
+  /// 1-7 days and takes one of the two lifetime pilot slots when redeemed (D-086).
+  purpose            InvitePurpose             @default(GENERAL)
+  users              User[]                    @relation("InviteRedemptions")
+  pilotRegistrations PilotTesterRegistration[]
 
   @@index([createdAt])
+  @@index([purpose])
+}
+
+enum InvitePurpose {
+  GENERAL
+  SYNTHETIC
+  PILOT_TESTER
+}
+
+/// Lifetime ledger of successful pilot tester registrations (D-088). One row per redeemed
+/// PILOT_TESTER invite, written in the registration transaction. Deliberately no link to the
+/// User: deleting a tester's account keeps the slot used. No personal data. Append-only.
+model PilotTesterRegistration {
+  id           String     @id @default(cuid())
+  inviteId     String     @unique
+  registeredAt DateTime   @default(now())
+  invite       BetaInvite @relation(fields: [inviteId], references: [id], onDelete: Restrict)
 }
 
 /// Staff-issued, single-use password reset link (integration audit, D-045). There is no email
@@ -1404,4 +1457,28 @@ model HandwritingDispute {
   @@index([status, createdAt])
   @@index([userId, createdAt])
   @@index([reviewerId])
+}
+
+/// A low-stakes multiple-choice self-check (V3 D, D-096). Not an exam: no XP, no mastery, no
+/// level claim. Questions and answers are chosen on the server and stored here; the browser
+/// never receives the answers before submitting. Learner-owned, deleted with the account.
+model PracticeCheck {
+  id          String    @id @default(cuid())
+  userId      String
+  timed       Boolean   @default(false)
+  /// [{ kind, characterId, optionIds[], answer }] — server only until submitted.
+  items       Json
+  /// Chosen option index per question (null = unanswered), set once on submission.
+  answers     Json?
+  correct     Int?
+  total       Int
+  /// Timed check submitted after the limit, by the server clock.
+  overTime    Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  submittedAt DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, submittedAt])
+  @@index([userId, createdAt])
 }

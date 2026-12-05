@@ -31,6 +31,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import pg from "pg";
+import { describeError, runExitCode } from "./local-ci-outcome";
 
 type Status = "PASS" | "FAIL" | "BLOCKED" | "NOT RUN";
 interface Result {
@@ -634,16 +635,19 @@ function summary(fatal?: string) {
     const k = r.advisory && r.status === "FAIL" ? "FAIL (advisory)" : r.status;
     counts[k] = (counts[k] ?? 0) + 1;
   }
-  const failed = !!fatal || results.some((r) => r.status === "FAIL" && !r.advisory);
-  const exitCode = failed ? 1 : 0;
+  const exitCode = runExitCode(results, fatal);
   const lines = [
     `# Local CI run ${run}`,
     "",
     `- Commit: \`${git("rev-parse HEAD")}\` on \`${git("branch --show-current")}\`${git("status --porcelain") ? " (with uncommitted changes)" : ""}${FRESH ? ", fresh run" : ""}`,
     `- ${fs.existsSync(path.join(logDir, "env.txt")) ? fs.readFileSync(path.join(logDir, "env.txt"), "utf8").trim().replace(/\n/g, "; ") : ""} (GitHub CI: Node 24, postgres:17)`,
-    `- Result: ${Object.entries(counts)
-      .map(([k, v]) => `${v} ${k}`)
-      .join(", ")}; **exit code ${exitCode}**${fatal ? `; runner error: ${fatal}` : ""}`,
+    `- Result: ${
+      results.length === 0
+        ? "no step ran"
+        : Object.entries(counts)
+            .map(([k, v]) => `${v} ${k}`)
+            .join(", ")
+    }; **exit code ${exitCode}**${fatal !== undefined ? `; runner error: ${fatal}` : ""}`,
     "",
     "| # | ci.yml step | Local check | Result | Time | Note |",
     "| --- | --- | --- | --- | --- | --- |",
@@ -661,7 +665,7 @@ function summary(fatal?: string) {
 let fatal: string | undefined;
 main()
   .catch((e) => {
-    fatal = mask(e instanceof Error ? e.message : String(e));
+    fatal = mask(describeError(e));
     console.error(`\n✗ ${fatal}`);
   })
   .finally(async () => {

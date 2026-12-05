@@ -16,6 +16,9 @@ PostgreSQL + Prisma 7 · Zod · Vitest · Playwright
 
 Requirements: Node.js 20.19+ (24 recommended). Docker is not needed.
 
+**Testers:** follow [`docs/LOCAL_TESTING.md`](docs/LOCAL_TESTING.md), a step-by-step guide for
+running and testing the app on your own computer.
+
 ```bash
 npm install
 cp .env.example .env              # then set AUTH_SECRET (npx auth secret)

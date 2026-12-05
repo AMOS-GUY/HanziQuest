@@ -28,7 +28,7 @@ export function EnvironmentBanner() {
       aria-label="Staging environment"
       className="bg-foreground text-background px-4 py-1.5 text-center text-sm font-bold"
     >
-      Staging: synthetic test data only. Not the real HanziQuest.
+      Staging: a private test version for the team and invited testers. Not the real HanziQuest.
     </div>
   );
 }

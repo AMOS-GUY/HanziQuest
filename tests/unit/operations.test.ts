@@ -59,7 +59,9 @@ describe("environment check", () => {
         .filter((i) => i.fatal)
         .map((i) => i.name);
     expect(fatal({ ...prod, RENDER: "true" })).toContain("APP_ENV");
-    expect(fatal({ ...prod, RENDER: "true", APP_ENV: "staging" })).toEqual([]);
+    expect(fatal({ ...prod, RENDER: "true", APP_ENV: "staging", SENTRY_DSN: undefined })).toEqual(
+      [],
+    );
     expect(fatal({ ...prod, APP_ENV: "qa" })).toContain("APP_ENV");
     expect(fatal(prod)).toEqual([]); // local production builds (e2e, smoke)
     expect(fatal({ ...prod, APP_ENV: "staging", REGISTRATION_MODE: "open" })).toContain(
@@ -70,6 +72,17 @@ describe("environment check", () => {
     );
     for (const name of ["DATABASE_URL", "AUTH_SECRET", "AUTH_URL", "MIGRATE_DATABASE_URL"])
       expect(fatal({ ...prod, [name]: "postgresql://REPLACE_ME_with_the_value" })).toContain(name);
+    // D-088: staging refuses SENTRY_DSN (the pilot privacy notice says no external error
+    // reporting), without ever printing the value. Production may use it.
+    const dsn = "https://publickey-should-never-be-printed@o1.ingest.example.test/42";
+    const stagingIssues = checkEnvironment({ ...prod, APP_ENV: "staging", SENTRY_DSN: dsn });
+    expect(stagingIssues.filter((i) => i.fatal).map((i) => i.name)).toContain("SENTRY_DSN");
+    expect(JSON.stringify(stagingIssues)).not.toContain("publickey-should-never-be-printed");
+    expect(fatal({ ...prod, APP_ENV: "staging", SENTRY_DSN: "  " })).not.toContain("SENTRY_DSN");
+    expect(fatal({ ...prod, APP_ENV: "production", SENTRY_DSN: dsn })).not.toContain("SENTRY_DSN");
+    expect(
+      checkEnvironment({ ...prod, APP_ENV: "staging", SENTRY_DSN: undefined }).map((i) => i.name),
+    ).not.toContain("SENTRY_DSN");
     const { deploymentEnvironment } = await import("@/features/operations/environment");
     expect(deploymentEnvironment({ APP_ENV: " Staging " })).toBe("staging");
     expect(deploymentEnvironment({ APP_ENV: "dev" })).toBeNull();
@@ -222,6 +235,22 @@ describe("registration mode and invite codes (D-041)", () => {
     expect(hashCode(code)).toBe(hashCode(code.toLowerCase().replace(/-/g, " ")));
     expect(hashCode(code)).toBe(hashCode(code.slice(3)));
     expect(hashCode(code)).not.toContain(code.slice(3, 8));
+  });
+
+  it("matches a code typed without its prefix even when the random part starts with HQ (I-1)", async () => {
+    const { hashCode, normaliseCode } = await import("@/features/invites/invites");
+    // Deterministic versions of the 1-in-1024 case the random test above could hit.
+    for (const code of ["HQ-HQ7K2-9ABCD", "HQ-HQHQ2-9ABCD", "HQ-H7K2Q-9ABCD"]) {
+      const body = code.slice(3);
+      expect(normaliseCode(code)).toBe(body.replace("-", ""));
+      expect(hashCode(body)).toBe(hashCode(code));
+      expect(hashCode(body.toLowerCase().replace("-", " "))).toBe(hashCode(code));
+    }
+    // A body alone is never shortened; a prefixed code always is.
+    expect(normaliseCode("HQ7K29ABCD")).toBe("HQ7K29ABCD");
+    expect(normaliseCode("hq-hq7k2-9abcd")).toBe("HQ7K29ABCD");
+    // Different codes still differ.
+    expect(hashCode("HQ-HQ7K2-9ABCD")).not.toBe(hashCode("HQ-7K29A-BCDXX"));
   });
 });
 

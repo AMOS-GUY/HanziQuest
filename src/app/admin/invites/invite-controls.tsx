@@ -11,7 +11,19 @@ import {
   type InviteFormState,
 } from "@/features/invites/actions";
 
-export function CreateInvite({ origin }: { origin: string }) {
+const PURPOSE_OPTION = {
+  GENERAL: "General",
+  SYNTHETIC: "Synthetic test accounts (@example.test only)",
+  PILOT_TESTER: "Pilot tester (single-use, 1-7 days, Learner only)",
+} as const;
+
+export function CreateInvite({
+  origin,
+  purposes,
+}: {
+  origin: string;
+  purposes: readonly (keyof typeof PURPOSE_OPTION)[];
+}) {
   const [state, formAction, pending] = useActionState<InviteFormState, FormData>(
     createInviteAction,
     {},
@@ -21,7 +33,10 @@ export function CreateInvite({ origin }: { origin: string }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <form action={formAction} className="grid gap-3 sm:grid-cols-[2fr_1fr_1fr_auto] sm:items-end">
+      <form
+        action={formAction}
+        className="grid gap-3 sm:grid-cols-[2fr_2fr_1fr_1fr_auto] sm:items-end"
+      >
         <FormField
           id="label"
           label="For"
@@ -29,6 +44,20 @@ export function CreateInvite({ origin }: { origin: string }) {
           error={state.fieldErrors?.label?.[0]}
         >
           <Input name="label" required maxLength={80} />
+        </FormField>
+        <FormField id="purpose" label="Purpose" error={state.fieldErrors?.purpose?.[0]}>
+          <select
+            id="purpose"
+            name="purpose"
+            defaultValue={purposes[0]}
+            className="border-border bg-surface text-foreground focus-visible:border-primary h-12 w-full rounded-xl border-2 px-3 text-base focus-visible:outline-none"
+          >
+            {purposes.map((p) => (
+              <option key={p} value={p}>
+                {PURPOSE_OPTION[p]}
+              </option>
+            ))}
+          </select>
         </FormField>
         <FormField id="maxUses" label="Uses" error={state.fieldErrors?.maxUses?.[0]}>
           <Input name="maxUses" type="number" min={1} max={500} defaultValue={1} />

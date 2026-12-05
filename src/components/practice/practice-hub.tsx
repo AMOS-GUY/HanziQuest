@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { MotionConfig, motion } from "framer-motion";
-import { ArrowLeft, BookOpen, PenTool, RotateCcw } from "lucide-react";
+import { ArrowLeft, BookOpen, PenTool, RotateCcw, ClipboardCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
@@ -47,7 +47,7 @@ export function PracticeHub({
           <p className="text-muted-foreground">Choose a mode to start writing characters.</p>
         </motion.div>
 
-        <div className="grid w-full max-w-4xl grid-cols-1 gap-6 md:grid-cols-3">
+        <div className="grid w-full max-w-4xl grid-cols-1 gap-6 md:grid-cols-2">
           <motion.div {...appear(0.1)}>
             <Card className="border-border bg-surface hover:border-primary flex h-full flex-col transition-colors">
               <CardHeader>
@@ -102,6 +102,23 @@ export function PracticeHub({
               <CardContent className="mt-auto">
                 <Button asChild variant="ghost" className="hover:bg-surface-muted w-full">
                   <Link href="/progress#characters">Choose a character</Link>
+                </Button>
+              </CardContent>
+            </Card>
+          </motion.div>
+
+          <motion.div {...appear(0.4)}>
+            <Card className="border-border bg-surface hover:border-primary flex h-full flex-col transition-colors">
+              <CardHeader>
+                <ClipboardCheck className="text-primary mb-2 h-8 w-8" aria-hidden />
+                <CardTitle className="text-foreground">Practice check</CardTitle>
+                <CardDescription>
+                  A quick multiple-choice check on what you&apos;ve learned. Not an exam.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="mt-auto">
+                <Button asChild variant="ghost" className="hover:bg-surface-muted w-full">
+                  <Link href="/checks">Take a check</Link>
                 </Button>
               </CardContent>
             </Card>

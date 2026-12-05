@@ -4,6 +4,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { recordAudit } from "@/lib/audit";
 import { DomainError, type Actor } from "@/features/administration/services";
 import { releaseId } from "@/lib/release";
+import { hasPermission } from "@/lib/permissions/permissions";
 
 export const FEEDBACK_KINDS = ["BUG", "IDEA", "CONTENT", "HANDWRITING", "OTHER"] as const;
 export const FEEDBACK_LABEL: Record<(typeof FEEDBACK_KINDS)[number], string> = {
@@ -111,5 +112,66 @@ export async function updateFeedbackStatus(
       ipAddress: actor.ip,
       userAgent: actor.userAgent,
     });
+  });
+}
+
+/**
+ * Why feedback was deleted early (D-088). A fixed list: no free text, so the audit entry can
+ * never carry personal data.
+ */
+export const FEEDBACK_DELETION_REASONS = [
+  "DATA_SUBJECT_REQUEST",
+  "CONTAINS_PERSONAL_DATA",
+] as const;
+export const FEEDBACK_DELETION_REASON_LABEL: Record<
+  (typeof FEEDBACK_DELETION_REASONS)[number],
+  string
+> = {
+  DATA_SUBJECT_REQUEST: "The person asked for it to be deleted",
+  CONTAINS_PERSONAL_DATA: "It contains personal data we shouldn't keep",
+};
+
+export const feedbackDeletionSchema = z.object({
+  reason: z.enum(FEEDBACK_DELETION_REASONS, "Choose a reason"),
+});
+
+/**
+ * Deletes feedback before its 90-day retention ends (D-088): one item, or every item an
+ * account sent. Super Admin only (`feedback:delete`), checked here as well as in the action.
+ * Each deleted item gets a `feedback.delete` audit entry with its kind, status, date and the
+ * reason: never the message, page, browser or staff note.
+ */
+export async function deleteFeedback(
+  prisma: PrismaClient,
+  actor: Actor,
+  target: { feedbackId: string } | { userId: string },
+  raw: unknown,
+) {
+  if (!hasPermission(actor.roles, "feedback:delete"))
+    throw new DomainError("forbidden", "You do not have permission to delete feedback.");
+  const { reason } = feedbackDeletionSchema.parse(raw);
+  return prisma.$transaction(async (tx) => {
+    const items = await tx.feedback.findMany({
+      where: "feedbackId" in target ? { id: target.feedbackId } : { userId: target.userId },
+      select: { id: true, kind: true, status: true, createdAt: true },
+    });
+    if ("feedbackId" in target && items.length === 0)
+      throw new DomainError("not_found", "Feedback not found.");
+    for (const item of items) {
+      await recordAudit(tx, {
+        actorId: actor.id,
+        action: "feedback.delete",
+        entityType: "Feedback",
+        entityId: item.id,
+        before: { kind: item.kind, status: item.status, createdAt: item.createdAt.toISOString() },
+        after: { reason, scope: "feedbackId" in target ? "item" : "account" },
+        ipAddress: actor.ip,
+        userAgent: actor.userAgent,
+      });
+    }
+    const { count } = await tx.feedback.deleteMany({
+      where: { id: { in: items.map((i) => i.id) } },
+    });
+    return { deleted: count };
   });
 }
