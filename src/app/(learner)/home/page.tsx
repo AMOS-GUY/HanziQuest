@@ -10,6 +10,7 @@ import { prisma } from "@/lib/database/prisma";
 import { nextReviewText } from "@/features/progress/next-review";
 import { getProgressSummary } from "@/features/progress/queries";
 import { getPracticeSuggestions } from "@/features/learning/library";
+import { levelForXp } from "@/features/progress/levels";
 
 export const metadata: Metadata = { title: "Home" };
 
@@ -46,7 +47,9 @@ export default async function HomePage() {
         <h1 className="text-3xl font-black">
           {greeting(user.profile?.timezone ?? "UTC")}, {name}
         </h1>
-        <p className="text-muted-foreground">Ready to write some characters?</p>
+        <p className="text-muted-foreground">
+          Level {levelForXp(summary.xpTotal).level} · Ready to write some characters?
+        </p>
       </section>
 
       {total === 0 ? (

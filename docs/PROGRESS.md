@@ -281,7 +281,8 @@ Target public beta: **2026-12-08**.
 ### Product expansion sprint (2026-12-05): audit and backlog in `docs/SPRINT_EXPANSION_AUDIT.md`
 
 - [x] Batch 1 (`feat/learner-library`): character library with search (hanzi, pinyin with or without tones, meaning) and filters (new, learning, familiar, mastered, due, needs work); word list with search; per-character writing history (recall, technique and guided kept apart); "needs work" suggestions on Home (D-090). Read-only, no migration
-- [ ] Batch 2: Progress analytics (30-day calendar, recall accuracy, weekly XP)
+- [x] Batch 1 merged: PR #77 (`7fca555`)
+- [x] Batch 2 (`feat/progress-analytics`): six-week activity calendar, XP per week, recall accuracy over 30 days (all and review rounds), lessons done, learner levels derived from total XP (no new rewards). Study time deliberately not shown (device durations aren't trustworthy)
 - [ ] Later batches: saved words, learner levels, quests, admin completeness checks (see the audit backlog)
 
 ## Session log
