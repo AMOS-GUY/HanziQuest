@@ -62,7 +62,11 @@ async function logout(page: Page) {
 
 async function totalXp(page: Page) {
   await page.goto("/progress");
+  // A learner who hasn't practised yet sees "Nothing to show yet" instead of the stats.
+  const empty = page.getByText("Nothing to show yet");
   const value = page.getByText("Total XP").locator("xpath=preceding-sibling::p[1]");
+  await expect(empty.or(value)).toBeVisible();
+  if (await empty.isVisible()) return 0;
   return Number(await value.textContent());
 }
 
