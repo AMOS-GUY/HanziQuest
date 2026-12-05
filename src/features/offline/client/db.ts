@@ -25,6 +25,20 @@ export interface LessonPackage {
   payload: PracticePayload;
 }
 
+/**
+ * One review round downloaded for offline practice (D-104), at most one per account. The session
+ * was started online when it was downloaded; offline attempts name it, so the server accepts
+ * their device time only from that start (D-085).
+ */
+export interface ReviewPack {
+  userId: string;
+  sessionId: string;
+  /** When the server started the session (ISO). */
+  startedAt: string;
+  downloadedAt: string;
+  payload: PracticePayload;
+}
+
 export interface MetaRow {
   key: string;
   value: string;
@@ -34,6 +48,7 @@ class HanziQuestDb extends Dexie {
   outbox!: EntityTable<OutboxEvent, "id">;
   packages!: EntityTable<LessonPackage, "lessonId">;
   meta!: EntityTable<MetaRow, "key">;
+  reviewPacks!: EntityTable<ReviewPack, "userId">;
 
   constructor() {
     super("hanziquest");
@@ -42,6 +57,8 @@ class HanziQuestDb extends Dexie {
       packages: "lessonId, userId",
       meta: "key",
     });
+    // D-104: adds review packs; the other tables and their data are kept as they are.
+    this.version(2).stores({ reviewPacks: "userId" });
   }
 }
 

@@ -63,6 +63,7 @@ describe("secret guard", () => {
       "secrets.env",
       "a/b/key.pem",
       "id_rsa",
+      ".local/dev-test-accounts.md",
     ])
       expect(forbiddenFileName(name), name).toBe(true);
     for (const name of [".env.example", ".env.staging.example", "src/env.ts", "docs/SECURITY.md"])

@@ -29,7 +29,8 @@ import { PREVIEW_PRACTICE_NOTICE, saveStatusText, type SaveState } from "./save-
 
 export type PracticeMode =
   | { kind: "lesson"; lessonId: string }
-  | { kind: "review" }
+  /** `sessionId`: a review round downloaded for offline use, started online (D-104). */
+  | { kind: "review"; sessionId?: string }
   | { kind: "free" }
   /** Admin preview: graded locally, nothing is saved. */
   | { kind: "preview" };
@@ -111,17 +112,23 @@ export function PracticeRunner({
   mode = { kind: "free" },
   userId,
   exitHref,
+  onDone,
 }: {
   payload: PracticePayload;
   mode?: PracticeMode;
   /** Owner of anything queued offline. */
   userId: string;
   exitHref: string;
+  /** Called once when the round is finished (`queued`: something waits to sync). */
+  onDone?: (result: { queued: boolean }) => void;
 }) {
   const { exercises, strokeData, candidates } = payload;
   const lessonId = mode.kind === "lesson" ? mode.lessonId : undefined;
   const reduceMotion = useReducedMotion();
-  const [sessionId, setSessionId] = useState<string | null>(null);
+  // A downloaded review round brings its own session, started online (D-104).
+  const [sessionId, setSessionId] = useState<string | null>(
+    mode.kind === "review" ? (mode.sessionId ?? null) : null,
+  );
   const [sessionError, setSessionError] = useState<string>();
   const [index, setIndex] = useState(0);
   const [phase, setPhase] = useState<"answer" | "feedback" | "done">("answer");
@@ -173,8 +180,10 @@ export function PracticeRunner({
   const exercise = exercises[index];
 
   const sessionKind = mode.kind;
+  const presetSession = mode.kind === "review" ? mode.sessionId : undefined;
   useEffect(() => {
     if (sessionKind === "free" || sessionKind === "preview") return;
+    if (presetSession) return;
     let cancelled = false;
     (lessonId ? learningApi.startSession(lessonId) : learningApi.startReview())
       .then((r) => !cancelled && setSessionId(r.sessionId))
@@ -186,7 +195,14 @@ export function PracticeRunner({
     return () => {
       cancelled = true;
     };
-  }, [lessonId, sessionKind]);
+  }, [lessonId, sessionKind, presetSession]);
+
+  const doneReported = useRef(false);
+  useEffect(() => {
+    if (phase !== "done" || !completion || doneReported.current) return;
+    doneReported.current = true;
+    onDone?.({ queued: completion.queued });
+  }, [phase, completion, onDone]);
 
   const celebrate = useCallback((progress: ProgressDelta | null | undefined) => {
     if (!progress) return;

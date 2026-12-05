@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
-import { CloudOff, RefreshCcw } from "lucide-react";
+import { CircleCheck, CloudOff, RefreshCcw } from "lucide-react";
 import { getDb } from "@/features/offline/client/db";
 import { adoptAccount } from "@/features/offline/client/account";
 import { flushOutbox } from "@/features/offline/client/sync";
@@ -17,7 +17,7 @@ function useServiceWorker() {
   }, []);
 }
 
-function useOnline() {
+export function useOnline() {
   const [online, setOnline] = useState(true);
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -49,6 +49,13 @@ export function SyncManager({ userId }: { userId: string }) {
     };
   }, [userId]);
   const pending = counts?.pending ?? 0;
+  // Shown for a few seconds after the server confirmed an upload, never before.
+  const [synced, setSynced] = useState(false);
+  useEffect(() => {
+    if (!synced) return;
+    const timer = window.setTimeout(() => setSynced(false), 5_000);
+    return () => window.clearTimeout(timer);
+  }, [synced]);
 
   useEffect(() => {
     void adoptAccount(userId);
@@ -56,12 +63,16 @@ export function SyncManager({ userId }: { userId: string }) {
 
   useEffect(() => {
     if (!online || pending === 0) return;
-    void flushOutbox(userId);
-    const timer = window.setInterval(() => void flushOutbox(userId), RETRY_MS);
+    const flush = () =>
+      void flushOutbox(userId).then((r) => {
+        if (r.sent > 0 && !r.interrupted) setSynced(true);
+      });
+    flush();
+    const timer = window.setInterval(flush, RETRY_MS);
     return () => window.clearInterval(timer);
   }, [online, pending, userId]);
 
-  if (online && pending === 0 && !counts?.rejected) return null;
+  if (online && pending === 0 && !counts?.rejected && !synced) return null;
   return (
     <div
       role="status"
@@ -77,8 +88,15 @@ export function SyncManager({ userId }: { userId: string }) {
           <RefreshCcw className="size-4 motion-safe:animate-spin" aria-hidden />
           Syncing {pending}…
         </>
+      ) : counts?.rejected ? (
+        <>
+          {counts.rejected} item{counts.rejected === 1 ? "" : "s"} couldn&apos;t be synced
+        </>
       ) : (
-        <>{counts?.rejected} item(s) couldn&apos;t be synced</>
+        <>
+          <CircleCheck className="size-4" aria-hidden />
+          Synced
+        </>
       )}
     </div>
   );

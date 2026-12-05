@@ -57,6 +57,7 @@
     "test:staging": "playwright test --config playwright.staging.config.ts",
     "test:local-install": "playwright test --config playwright.local-install.config.ts",
     "ops:prune": "tsx scripts/ops-prune.ts",
+    "test-accounts": "tsx scripts/test-accounts.ts",
     "ops:pilot-close": "tsx scripts/ops-pilot-close.ts",
     "postinstall": "prisma generate"
   },

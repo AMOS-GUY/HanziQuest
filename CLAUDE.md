@@ -149,3 +149,6 @@ npm run content:validate
   hold UTC. Use `now() at time zone 'UTC'`, never bare `now()`.
 - The service worker (`public/sw.js`) registers in production builds only. Bump `VERSION` in it
   when caching rules change. Test offline flows with `npm run build` + Playwright.
+- Offline review rounds (D-104): `POST /api/reviews/download` starts the `REVIEW` session while
+  online; the device keeps one round per account (`reviewPacks`, Dexie version 2) and queues
+  attempts in the outbox. The device never computes a schedule or XP; the server does on sync.

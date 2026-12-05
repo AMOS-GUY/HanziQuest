@@ -21,6 +21,27 @@ characters" prompt also shows its pinyin. `features/curriculum/ambiguity.ts` dec
   short-lived, and the case needs two characters with the same meaning in one level.
   Audit: `docs/reports/2026-12-06-curriculum-audit.md`.
 
+## 2026-12-06 — Offline review rounds
+
+**D-104 · A review round is downloaded explicitly, with its session started online.**
+On `/review`, "Download this round for offline" calls `POST /api/reviews/download`, which starts
+a normal `REVIEW` session and returns the current round (the same due batch, at most 10, in the
+same priority order as "Start review"). The device stores the round per account in Dexie
+(`reviewPacks`, store version 2) and runs it from `/offline/review`. Attempts go through the
+existing outbox naming that session; `processSyncBatch` grades them and replays the schedule.
+
+- **Why:** the session's `startedAt` gives D-085 its lower time bound, so offline review times are
+  accepted only after the download, and the server stays the only place a schedule changes. A
+  round tied to the due batch (not to a downloaded lesson) is what the learner would get online.
+- **Consequences:** the device shows "saved, will sync" only; it never shows a schedule or XP it
+  computed. A finished round is removed from the device; characters that become due after the
+  download aren't added (download a fresh round online). A round already completed online, or an
+  attempt timed before the download, is rejected and stays rejected. Another account on the
+  device never sees the round (`adoptAccount`, `prepareSignOut`). The offline home page shows what
+  is waiting to sync and what the server refused, and lets the learner remove refused items. The
+  service worker caches `/offline/review` (`hq-sw-2`). The open questions in
+  `OFFLINE_REVIEW_PLAN.md` are answered there.
+
 ## 2026-12-06 — Dependency and stale-PR cleanup
 
 **D-101 · A repository secret guard covers what GitHub's scanning can't.**
@@ -37,6 +58,21 @@ every commit of a pull request, and as an opt-in pre-commit hook (`npm run hooks
   credential.
 - **Correction recorded with it:** the incident's file held a workspace endpoint URL, not an API
   key, so the earlier "revoked (401)" finding is withdrawn (SECURITY.md).
+
+**D-103 · End-to-end test accounts are disposable and removed by their own run.**
+Each Playwright run sets `E2E_RUN_ID`; `uniqueEmail` writes it into every address
+(`e2e-<run>-<label>-<ms>-<n>@hanziquest.test`), and the global teardown deletes that run's
+accounts through `npm run test-accounts` (`features/operations/test-accounts.ts`).
+
+- **Why:** 1,412 accounts had built up in the development database, 375 of them with staff roles.
+  Matching on the creation time alone could delete accounts from a run that is still going.
+- **Safety:** only the exact e2e address shape is selected. Pilot-tester invites are excluded
+  whatever the address. Hosted URLs and marked databases (staging, production) are refused. Each
+  batch is re-checked inside its transaction and writes one audit entry with a count (no
+  addresses). Learning data goes through the existing cascades; audit entries, reviews, feedback
+  and handwriting samples keep a cleared user link, as with self-deletion.
+- **Historical accounts:** `npm run test-accounts` is a dry run; deleting them with `--apply` is
+  left to the owner.
 
 **D-102 · Dependabot skips TypeScript majors and `@types/node` above the runtime's major.**
 TypeScript 7 is outside typescript-eslint's supported range, and `@types/node` must match Node 24

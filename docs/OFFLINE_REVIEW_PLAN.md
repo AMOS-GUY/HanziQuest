@@ -1,7 +1,26 @@
 # Offline review of downloaded lessons: plan
 
-Status: **planned, not started** (prepared 2026-12-06). This is item 3 of
+Status: **implemented as a vertical slice (D-104, 2026-12-06).** This is item 3 of
 [NEXT_SPRINT_PLAN.md](NEXT_SPRINT_PLAN.md). It changes no rule in D-085; it reuses it.
+
+## What was built (differs from the proposal below)
+
+- The round is **downloaded explicitly** on `/review` ("Download this round for offline"), not
+  attached to lesson downloads. `POST /api/reviews/download` starts the `REVIEW` session and
+  returns the current due batch (at most 10, server priority order). This answers open questions
+  1 and 2: the round is fixed at download time and isn't limited to one lesson's characters.
+- Question 3: unchanged. A synced review counts on the day of its accepted `occurredAt`.
+- The device stores one round per account (`reviewPacks`, Dexie version 2; the outbox is kept).
+  `/offline/review` runs it; finishing removes it. The offline home page shows the round, what
+  waits to sync ("Sync now") and what the server refused (with a "Remove" button).
+- Tests: `tests/integration/offline-review.test.ts` (online/offline equivalence of schedule and XP,
+  duplicate and parallel re-uploads, two devices out of order, attempts before the download,
+  rounds already finished online) and `tests/e2e/offline-review.spec.ts` (download, go offline,
+  write the round, reconnect, the characters are no longer due).
+- Not covered: unit tests for a package builder (there is none; the server reuses
+  `startReviewSession` and `getReviewPractice`). The word page isn't checked by the e2e test.
+
+The original proposal follows for the record.
 
 ## Goal
 
