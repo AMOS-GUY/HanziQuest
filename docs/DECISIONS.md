@@ -23,6 +23,27 @@ Steps are ticked from today's own records: a review done, a lesson finished, the
 The owner hasn't approved new XP sources (V3 brief), so challenges have no reward. `CHALLENGE_REWARDS` is `{ active: false, xp: 0 }`, nothing reads it, and tests pin that computing challenges awards nothing. Activating rewards needs an owner decision and a server-side award path with its own anti-abuse review.
 
 No new data is collected, and no durations are shown, because device time is untrusted. Engineering choice within the V3 brief.
+## 2026-12-05 — HanziQuest V3
+
+**D-093 · The character library runs in SQL.** Search (hanzi, pinyin with or without tones, v
+for ü, meaning), status filters, curriculum ordering and pagination (60 per page) are one
+parameterised statement in `features/learning/library.ts`. Tone folding is a `translate()` over
+a fixed list of tone-marked vowels, the SQL twin of `pinyinKey`; search terms are bound
+parameters compared with `strpos`, so `%` and `_` are literal. The visibility joins mirror
+`LEARNER_VISIBLE_LESSON`, and an integration test compares every filter and a range of searches
+with the old in-memory algorithm (kept in the test as the reference), including an archived
+curriculum. Existing indexes cover the joins (`LessonCharacter.characterId`, the mastery and
+schedule keys); substring search scans the visible characters, which is cheap at thousands of
+rows. A trigram index would need the `pg_trgm` extension and is deferred until the curriculum is
+that large. The word list still filters in memory.
+
+**D-092 · Every integration run starts from a fresh test database.** `tests/integration/
+global-setup.ts` drops and recreates the test database (`WITH (FORCE)`) before `migrate deploy`.
+It refuses anything that isn't on localhost, whose name lacks "test", or isn't a plain
+identifier. Why: capped, oldest-first queries (the dispute queue) and whole-table analyses (the
+handwriting lab) failed on a local database that had accumulated data from earlier runs. Tests
+still isolate themselves inside a run with unique identifiers. Consequence: never point
+`TEST_DATABASE_URL` at a database whose data you want to keep.
 
 ## 2026-12-05 — Product expansion sprint
 
