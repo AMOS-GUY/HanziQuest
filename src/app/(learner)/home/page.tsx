@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, Flame, PartyPopper, RefreshCcw, Target } from "lucide-react";
+import { ArrowRight, Flame, PartyPopper, PenLine, RefreshCcw, Target } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { ProgressBar } from "@/components/ui/progress-bar";
@@ -9,6 +9,7 @@ import { getLearnerPath } from "@/features/curriculum/queries";
 import { prisma } from "@/lib/database/prisma";
 import { nextReviewText } from "@/features/progress/next-review";
 import { getProgressSummary } from "@/features/progress/queries";
+import { getPracticeSuggestions } from "@/features/learning/library";
 
 export const metadata: Metadata = { title: "Home" };
 
@@ -32,9 +33,10 @@ function greeting(timezone: string) {
 
 export default async function HomePage() {
   const user = await requireUser();
-  const [{ next, completed, total }, summary] = await Promise.all([
+  const [{ next, completed, total }, summary, weak] = await Promise.all([
     getLearnerPath(user.id),
     getProgressSummary(prisma, user.id),
+    getPracticeSuggestions(prisma, user.id, 5),
   ]);
   const name = user.profile?.displayName ?? user.name ?? "learner";
 
@@ -126,6 +128,37 @@ export default async function HomePage() {
           ) : null}
         </Card>
       </section>
+
+      {weak.length > 0 ? (
+        <Card className="flex flex-col gap-3">
+          <div className="flex items-center gap-2">
+            <PenLine className="text-primary size-5" aria-hidden />
+            <CardTitle className="text-base">Worth another try</CardTitle>
+          </div>
+          <CardDescription>
+            You often miss these when writing from memory, or your last try had stroke order
+            problems. A little extra practice helps.
+          </CardDescription>
+          <ul className="flex flex-wrap gap-2" aria-label="Characters that need work">
+            {weak.map((c) => (
+              <li key={c.id}>
+                <Link
+                  href={`/characters/${encodeURIComponent(c.hanzi)}`}
+                  className="border-border bg-surface hover:bg-surface-muted flex min-h-11 items-baseline gap-2 rounded-2xl border-2 px-3 py-2"
+                >
+                  <span lang="zh" className="hanzi text-2xl">
+                    {c.hanzi}
+                  </span>
+                  <span className="text-muted-foreground text-sm">{c.pinyin}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <Button asChild size="sm" variant="secondary" className="self-start">
+            <Link href="/characters?filter=needs-work">See all that need work</Link>
+          </Button>
+        </Card>
+      ) : null}
     </div>
   );
 }

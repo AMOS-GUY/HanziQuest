@@ -278,6 +278,12 @@ Target public beta: **2026-12-08**.
 - [x] Flaky `disputes.spec.ts` fixed (picked another run's dispute; navigated before the decision saved)
 - [ ] Practice pages' `<h1>` is in open PR #49; practice runner and Home not changed (open PR overlap); no real screen-reader pass yet
 
+### Product expansion sprint (2026-12-05): audit and backlog in `docs/SPRINT_EXPANSION_AUDIT.md`
+
+- [x] Batch 1 (`feat/learner-library`): character library with search (hanzi, pinyin with or without tones, meaning) and filters (new, learning, familiar, mastered, due, needs work); word list with search; per-character writing history (recall, technique and guided kept apart); "needs work" suggestions on Home (D-090). Read-only, no migration
+- [ ] Batch 2: Progress analytics (30-day calendar, recall accuracy, weekly XP)
+- [ ] Later batches: saved words, learner levels, quests, admin completeness checks (see the audit backlog)
+
 ## Session log
 
 ### 2026-11-10 — Session 1 (M0 + M1)
