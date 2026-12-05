@@ -32,7 +32,8 @@ Each item lands as its own PR, with tests, through the required `verify` and `do
    - Rebase or close #46 to #54, #64 and #66, all green but stale. Several may already be covered
      by later work (for example, #51 and #52 overlap with the library and plan work).
    - Done when: each one is merged, or closed with a reason.
-3. **Offline review of downloaded lessons.**
+3. **Offline review of downloaded lessons.** Done 2026-12-06 as review rounds downloaded from
+   `/review` (D-104; see PROGRESS, "Offline review rounds").
    - Plan: [OFFLINE_REVIEW_PLAN.md](OFFLINE_REVIEW_PLAN.md). Starts after the cleanup (items 1 and 2).
    - Review rounds for characters from downloaded lessons, through the existing offline attempt
      queue.

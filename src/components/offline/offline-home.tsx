@@ -3,12 +3,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useLiveQuery } from "dexie-react-hooks";
-import { CloudOff, PenLine } from "lucide-react";
+import { CloudOff, PenLine, RefreshCcw } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
 import { getDb } from "@/features/offline/client/db";
 import { getActiveAccount } from "@/features/offline/client/account";
+import { SyncPanel } from "./sync-panel";
 import { SyncManager } from "./sync-manager";
 
 /** Offline landing page: downloaded lessons and what's waiting to sync. */
@@ -19,12 +20,12 @@ export function OfflineHome() {
   }, []);
   const data = useLiveQuery(async () => {
     const db = getDb();
-    if (!db || !userId) return { packages: [], pending: 0 };
-    const [packages, pending] = await Promise.all([
+    if (!db || !userId) return { packages: [], review: null };
+    const [packages, review] = await Promise.all([
       db.packages.where("userId").equals(userId).toArray(),
-      db.outbox.where("userId").equals(userId).count(),
+      db.reviewPacks.get(userId),
     ]);
-    return { packages, pending };
+    return { packages, review: review ?? null };
   }, [userId]);
 
   return (
@@ -43,10 +44,34 @@ export function OfflineHome() {
         </CardDescription>
       </Card>
 
-      {data && data.pending > 0 ? (
-        <p className="text-sm font-bold">
-          {data.pending} item{data.pending === 1 ? "" : "s"} waiting to sync.
-        </p>
+      {userId ? <SyncPanel userId={userId} /> : null}
+
+      {data?.review ? (
+        <section aria-labelledby="offline-review">
+          <h2 id="offline-review" className="mb-3 text-lg font-extrabold">
+            Review
+          </h2>
+          <Card className="flex items-center justify-between gap-3 p-4">
+            <div>
+              <p className="font-bold">
+                {data.review.payload.exercises.length} character
+                {data.review.payload.exercises.length === 1 ? "" : "s"} to review
+              </p>
+              <p className="text-muted-foreground text-sm">
+                Downloaded{" "}
+                {new Date(data.review.downloadedAt).toLocaleString(undefined, {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })}
+              </p>
+            </div>
+            <Button asChild size="sm">
+              <Link href="/offline/review">
+                <RefreshCcw aria-hidden /> Review
+              </Link>
+            </Button>
+          </Card>
+        </section>
       ) : null}
 
       <section aria-labelledby="downloaded">
@@ -64,7 +89,8 @@ export function OfflineHome() {
           <Card>
             <CardTitle className="text-base">No lessons downloaded</CardTitle>
             <CardDescription>
-              When you&apos;re online, open a lesson and choose “Download for offline”.
+              When you&apos;re online, open a lesson and choose “Download for offline”. On the
+              Review page you can download a round of reviews too.
             </CardDescription>
           </Card>
         ) : (

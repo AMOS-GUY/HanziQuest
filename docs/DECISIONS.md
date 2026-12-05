@@ -2,6 +2,27 @@
 
 Newest first. Each entry: decision, why, consequences.
 
+## 2026-12-06 — Offline review rounds
+
+**D-104 · A review round is downloaded explicitly, with its session started online.**
+On `/review`, "Download this round for offline" calls `POST /api/reviews/download`, which starts
+a normal `REVIEW` session and returns the current round (the same due batch, at most 10, in the
+same priority order as "Start review"). The device stores the round per account in Dexie
+(`reviewPacks`, store version 2) and runs it from `/offline/review`. Attempts go through the
+existing outbox naming that session; `processSyncBatch` grades them and replays the schedule.
+
+- **Why:** the session's `startedAt` gives D-085 its lower time bound, so offline review times are
+  accepted only after the download, and the server stays the only place a schedule changes. A
+  round tied to the due batch (not to a downloaded lesson) is what the learner would get online.
+- **Consequences:** the device shows "saved, will sync" only; it never shows a schedule or XP it
+  computed. A finished round is removed from the device; characters that become due after the
+  download aren't added (download a fresh round online). A round already completed online, or an
+  attempt timed before the download, is rejected and stays rejected. Another account on the
+  device never sees the round (`adoptAccount`, `prepareSignOut`). The offline home page shows what
+  is waiting to sync and what the server refused, and lets the learner remove refused items. The
+  service worker caches `/offline/review` (`hq-sw-2`). The open questions in
+  `OFFLINE_REVIEW_PLAN.md` are answered there.
+
 ## 2026-12-06 — Dependency and stale-PR cleanup
 
 **D-101 · A repository secret guard covers what GitHub's scanning can't.**
