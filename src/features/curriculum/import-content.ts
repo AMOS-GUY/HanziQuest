@@ -7,10 +7,29 @@ import {
   type ContentWord,
 } from "./content-schema";
 import type { StrokeData } from "./stroke-data";
+import { validateCurriculumContent, type ContentIssue } from "./validate-content";
 import { mayOverwrite } from "./provenance";
 import { DomainError, nextRevision } from "@/features/administration/services";
 import { lockForReview, nonProvisionalScope, reconcileReviews } from "./review";
 import { ambiguityIndex, meaningPrompt, pinyinPrompt, type RecallWord } from "./ambiguity";
+
+/**
+ * The content failed validation (D-111). Nothing was written. Callers validate first and show
+ * the issues; this is the backstop for any path that didn't.
+ */
+export class ContentValidationError extends DomainError {
+  constructor(public readonly issues: ContentIssue[]) {
+    const errors = issues.filter((i) => i.severity === "error");
+    super(
+      "conflict",
+      `The content didn't pass validation, so nothing was imported. ${errors
+        .slice(0, 5)
+        .map((i) => `${i.path || "root"}: ${i.message}`)
+        .join("; ")}${errors.length > 5 ? ` (and ${errors.length - 5} more)` : ""}`,
+    );
+    this.name = "ContentValidationError";
+  }
+}
 
 /** A content file declared a status other than PROVISIONAL (D-074). Nothing was written. */
 export class ContentStatusError extends DomainError {
@@ -55,7 +74,8 @@ type Tx = Prisma.TransactionClient;
  *  - nothing is deleted; words removed from a lesson are detached from that lesson only;
  *  - a lesson's contentVersion is bumped whenever its word list changes, so offline
  *    packages can detect stale downloads.
- * Always run validateCurriculumContent first.
+ * Callers run validateCurriculumContent first to show the issues; the import re-validates and
+ * refuses content with errors (D-111), whoever calls it.
  */
 export async function importCurriculumContent(
   prisma: PrismaClient,
@@ -69,6 +89,10 @@ export async function importCurriculumContent(
     throw new ContentStatusError(
       `${CONTENT_STATUS_MESSAGE} Found: ${declared.map((d) => `${d.path} = ${d.verification}`).join(", ")}.`,
     );
+  // D-111: the same checks as validation, whoever calls the import (the source register is
+  // checked by the callers that load it).
+  const validation = validateCurriculumContent(content, options.lookupStrokes);
+  if (!validation.ok) throw new ContentValidationError(validation.issues);
   return prisma.$transaction(
     async (tx) => {
       // Imports touch many reviewed rows: serialise with approvals and edits (M14-b lock order).

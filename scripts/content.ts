@@ -11,7 +11,7 @@ import "dotenv/config";
 import fs from "node:fs";
 import path from "node:path";
 import { loadStrokeData } from "../src/features/curriculum/stroke-data";
-import { validateCurriculumContent } from "../src/features/curriculum/validate-content";
+import { validateCurriculumText } from "../src/features/curriculum/validate-content";
 import { sourceRegister } from "../src/features/curriculum/sources";
 import { confusableDiagnostics } from "../src/features/curriculum/confusable-diagnostics";
 import { importCurriculumContent } from "../src/features/curriculum/import-content";
@@ -36,8 +36,12 @@ async function main() {
   // Name the file being used, so a run can't silently act on another one.
   console.log(`Content file: ${file}`);
 
-  const input = JSON.parse(fs.readFileSync(path.resolve(file), "utf8"));
-  const result = validateCurriculumContent(input, loadStrokeData, sourceRegister());
+  // D-111: syntax errors with their position, and keys defined twice, fail validation.
+  const result = validateCurriculumText(
+    fs.readFileSync(path.resolve(file), "utf8"),
+    loadStrokeData,
+    sourceRegister(),
+  );
   for (const issue of result.issues) {
     console.log(`${issue.severity.toUpperCase().padEnd(7)} ${issue.path}: ${issue.message}`);
   }

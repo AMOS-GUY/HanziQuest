@@ -2,6 +2,14 @@ import { curriculumContentSchema, type CurriculumContent } from "./content-schem
 import type { StrokeData } from "./stroke-data";
 import { checkWordReadings } from "./readings";
 import { checkSources, type SourceRegister } from "./sources";
+import { checkPinyinForm } from "./pinyin-check";
+import { parseContentText } from "./json-source";
+
+/** Fields that would carry character decompositions; content files can't (D-106, D-111). */
+const DECOMPOSITION_FIELDS = ["components", "decomposition", "decompositions", "parts"];
+
+/** Highest level of each HSK framework. */
+const FRAMEWORK_MAX_LEVEL = { HSK_2_0: 6, HSK_3_0: 9, CUSTOM: 9 } as const;
 
 /** Pedagogical limits; exceeding them is a warning, not an error. */
 export const CONTENT_LIMITS = {
@@ -143,10 +151,37 @@ export function validateCurriculumContent(
   register?: SourceRegister,
 ): ContentValidationResult {
   const issues: ContentIssue[] = [];
+  const rawCharacters =
+    input && typeof input === "object" ? (input as { characters?: unknown }).characters : null;
+  if (rawCharacters && typeof rawCharacters === "object") {
+    for (const [hanzi, def] of Object.entries(rawCharacters)) {
+      if (!def || typeof def !== "object") continue;
+      for (const field of DECOMPOSITION_FIELDS.filter((f) => f in def)) {
+        issues.push({
+          severity: "error",
+          path: `characters.${hanzi}.${field}`,
+          message:
+            "Content files can't carry character decompositions. They come only from a registered components source, through features/curriculum/components.ts (D-106)",
+        });
+      }
+    }
+  }
   const parsed = curriculumContentSchema.safeParse(input);
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
-      issues.push({ severity: "error", path: issue.path.join("."), message: issue.message });
+      const path = issue.path.join(".");
+      if (issue.code === "unrecognized_keys") {
+        for (const key of issue.keys) {
+          if (path.startsWith("characters.") && DECOMPOSITION_FIELDS.includes(key)) continue;
+          issues.push({
+            severity: "error",
+            path: path ? `${path}.${key}` : key,
+            message: `Unknown field "${key}": check the spelling. Fields the format doesn't have are refused, not ignored`,
+          });
+        }
+        continue;
+      }
+      issues.push({ severity: "error", path, message: issue.message });
     }
     return {
       ok: false,
@@ -171,6 +206,50 @@ export function validateCurriculumContent(
       message: "Licence status is UNKNOWN: confirm you may use this content before publishing",
     });
   }
+  if (content.level.level > FRAMEWORK_MAX_LEVEL[c.framework]) {
+    issues.push({
+      severity: "error",
+      path: "level.level",
+      message: `${c.framework} has levels 1 to ${FRAMEWORK_MAX_LEVEL[c.framework]}; this file says level ${content.level.level}`,
+    });
+  }
+  /** Level tags that disagree with this file's level: a reviewer decides (never auto-fixed). */
+  const editionLevel = (
+    editions: { hsk20Level?: number; hsk30Level?: number } | undefined,
+  ): number | undefined =>
+    c.framework === "HSK_2_0"
+      ? editions?.hsk20Level
+      : c.framework === "HSK_3_0"
+        ? editions?.hsk30Level
+        : undefined;
+  const checkEditionLevel = (
+    path: string,
+    editions: { hsk20Level?: number; hsk30Level?: number } | undefined,
+  ) => {
+    const tagged = editionLevel(editions);
+    if (tagged !== undefined && tagged !== content.level.level) {
+      issues.push({
+        severity: "warning",
+        path: `${path}.editions`,
+        message: `Tagged ${c.framework} level ${tagged}, but this file is level ${content.level.level}: needs review`,
+      });
+    }
+  };
+  /** Pinyin form issues (D-111); true when the text isn't pinyin at all. */
+  const checkForm = (path: string, pinyin: string) => {
+    const form = checkPinyinForm(pinyin);
+    for (const f of form) issues.push({ severity: f.severity, path, message: f.message });
+    return form.some((f) => f.message.includes("isn't pinyin"));
+  };
+  const notNfc = (path: string, text: string) => {
+    if (text !== text.normalize("NFC")) {
+      issues.push({
+        severity: "error",
+        path,
+        message: `"${text}" uses compatibility or decomposed code points; write it in NFC`,
+      });
+    }
+  };
   const readingsOf = (hanzi: string) => {
     const def = content.characters[hanzi];
     return def ? [def.pinyin, ...(def.alternatives ?? [])] : undefined;
@@ -190,6 +269,7 @@ export function validateCurriculumContent(
         message: "Character key must be a single Chinese character",
       });
     }
+    notNfc(`characters.${hanzi}`, hanzi);
   }
 
   content.units.forEach((unit, u) => {
@@ -248,8 +328,11 @@ export function validateCurriculumContent(
         seenWords.set(key, wordPath);
 
         const chars = [...word.simplified];
+        notNfc(`${wordPath}.simplified`, word.simplified);
+        const notPinyin = checkForm(`${wordPath}.pinyin`, word.pinyin);
+        checkEditionLevel(wordPath, word.editions);
         const syllables = countPinyinSyllables(word.pinyin);
-        if (syllables !== chars.length) {
+        if (!notPinyin && syllables !== chars.length) {
           issues.push({
             severity: "error",
             path: `${wordPath}.pinyin`,
@@ -268,6 +351,43 @@ export function validateCurriculumContent(
             path: `${wordPath}.traditional`,
             message: `Traditional form ${word.traditional} has a different number of characters`,
           });
+        } else if (word.traditional) {
+          // Each character must agree with its own entry (D-111). Without a recorded traditional
+          // form the character is assumed unchanged, so a difference needs a reviewer.
+          [...word.traditional].forEach((t, i) => {
+            const ch = chars[i]!;
+            const recorded = content.characters[ch]?.traditional;
+            if (recorded && recorded !== t) {
+              issues.push({
+                severity: "error",
+                path: `${wordPath}.traditional`,
+                message: `${word.traditional} writes ${ch} as ${t}, but characters.${ch}.traditional is ${recorded}`,
+              });
+            } else if (!recorded && t !== ch) {
+              issues.push({
+                severity: "warning",
+                path: `${wordPath}.traditional`,
+                message: `${word.traditional} writes ${ch} as ${t}, but ${ch} has no traditional form recorded: needs review`,
+              });
+            }
+          });
+        }
+        if (word.example) {
+          const examplePath = `${wordPath}.example`;
+          if (!word.example.zh.includes(word.simplified)) {
+            issues.push({
+              severity: "warning",
+              path: `${examplePath}.zh`,
+              message: `The example doesn't contain ${word.simplified}`,
+            });
+          }
+          if (/\d/.test(word.example.pinyin)) {
+            issues.push({
+              severity: "error",
+              path: `${examplePath}.pinyin`,
+              message: "Example pinyin must use tone marks, not tone numbers",
+            });
+          }
         }
         if (word.meaning.length > CONTENT_LIMITS.meaningLength) {
           issues.push({
@@ -301,7 +421,14 @@ export function validateCurriculumContent(
         path: `characters.${hanzi}.traditional`,
         message: "Traditional form must be a single character",
       });
+    } else if (def.traditional === hanzi) {
+      issues.push({
+        severity: "warning",
+        path: `characters.${hanzi}.traditional`,
+        message: "Traditional form is the same as the simplified one: leave it out",
+      });
     }
+    checkEditionLevel(`characters.${hanzi}`, def.editions);
     if ((def.alternatives ?? []).includes(def.pinyin)) {
       issues.push({
         severity: "warning",
@@ -309,7 +436,10 @@ export function validateCurriculumContent(
         message: "Alternative reading repeats the main reading",
       });
     }
-    for (const reading of [def.pinyin, ...(def.alternatives ?? [])]) {
+    for (const [n, reading] of [def.pinyin, ...(def.alternatives ?? [])].entries()) {
+      const readingPath =
+        n === 0 ? `characters.${hanzi}.pinyin` : `characters.${hanzi}.alternatives.${n - 1}`;
+      if (checkForm(readingPath, reading)) continue;
       if (countPinyinSyllables(reading) !== 1) {
         issues.push({
           severity: "error",
@@ -359,4 +489,31 @@ export function validateCurriculumContent(
       characters: Object.keys(content.characters).length,
     },
   };
+}
+
+/**
+ * Validates a content file's text (D-111): a JSON syntax error is reported with its line and
+ * column, and a key that appears twice in one object is an error (JSON.parse would silently keep
+ * only the last). Then the content checks run. Every import path goes through this or
+ * `validateCurriculumContent`; neither changes the content.
+ */
+export function validateCurriculumText(
+  text: string,
+  lookupStrokes: (hanzi: string) => StrokeData | null,
+  register?: SourceRegister,
+): ContentValidationResult {
+  const parsed = parseContentText(text);
+  const sourceIssues: ContentIssue[] = parsed.issues.map((i) => ({ severity: "error", ...i }));
+  if (!parsed.ok) {
+    return {
+      ok: false,
+      content: null,
+      issues: sourceIssues,
+      stats: { units: 0, lessons: 0, words: 0, characters: 0 },
+    };
+  }
+  const result = validateCurriculumContent(parsed.value, lookupStrokes, register);
+  return sourceIssues.length
+    ? { ...result, ok: false, issues: [...sourceIssues, ...result.issues] }
+    : result;
 }
