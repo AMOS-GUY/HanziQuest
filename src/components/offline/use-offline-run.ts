@@ -6,13 +6,14 @@ import { clearRun, loadRun, saveRun, type RunProgress } from "@/features/offline
 type Resume = RunProgress & { index: number };
 
 /**
- * Loads and keeps the saved place of an offline run (D-108). Writes are chained so a late save
- * can never bring back a run that was just finished.
+ * Loads and keeps the saved place of a run: a downloaded lesson or review round (D-108) or a
+ * lesson practised online, which also remembers its server session (D-110). Writes are chained
+ * so a late save can never bring back a run that was just finished.
  */
 export function useOfflineRun(
   run: {
     userId: string;
-    kind: "lesson" | "review";
+    kind: "lesson" | "review" | "lesson-online";
     refId: string;
     exerciseIds: readonly string[];
     contentVersion?: number;
@@ -43,7 +44,17 @@ export function useOfflineRun(
       if (!userId || !kind || !refId || finished.current) return;
       chain.current = chain.current
         .then(() =>
-          finished.current ? undefined : saveRun(userId, kind, refId, progress, version),
+          finished.current
+            ? undefined
+            : saveRun(
+                userId,
+                kind,
+                refId,
+                // Offline runs complete by attempt ids, not by session (D-108): a later reload may
+                // start another session, which must not drop their earlier attempts.
+                kind === "lesson-online" ? progress : { ...progress, sessionId: undefined },
+                version,
+              ),
         )
         .catch(() => undefined);
     },

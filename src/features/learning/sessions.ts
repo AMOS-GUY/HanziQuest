@@ -12,8 +12,39 @@ import { applyLessonCompletion, lockLearner, type ProgressDelta } from "@/featur
 
 export const MIN_ENGAGED_RATIO = 0.5;
 
-/** Starts a lesson session. Refuses locked or unpublished lessons. */
-export async function startLessonSession(prisma: PrismaClient, userId: string, lessonId: string) {
+/**
+ * Continues a lesson session after a reload or browser restart (D-110), or starts a new one.
+ * The saved session is reused only when it is this learner's, for this lesson, and not finished;
+ * otherwise a new session starts and `resumed` is false, so the device starts the lesson over
+ * (completion needs every exercise attempted in one session).
+ */
+export async function resumeOrStartLessonSession(
+  prisma: PrismaClient,
+  userId: string,
+  lessonId: string,
+  resumeSessionId?: string,
+) {
+  if (resumeSessionId) {
+    const existing = await prisma.learningSession.findFirst({
+      where: {
+        id: resumeSessionId,
+        userId,
+        lessonId,
+        type: "LESSON",
+        completedAt: null,
+        endedAt: null,
+      },
+    });
+    if (existing) {
+      // The same visibility and lock rules as a new start.
+      await assertLessonStartable(prisma, userId, lessonId);
+      return { session: existing, resumed: true };
+    }
+  }
+  return { session: await startLessonSession(prisma, userId, lessonId), resumed: false };
+}
+
+async function assertLessonStartable(prisma: PrismaClient, userId: string, lessonId: string) {
   const lesson = await prisma.lesson.findUnique({
     where: { id: lessonId },
     select: {
@@ -26,7 +57,11 @@ export async function startLessonSession(prisma: PrismaClient, userId: string, l
   const { states } = await getLessonStatesForLevel(prisma, userId, lesson.unit.levelId);
   if (states.get(lessonId) === "LOCKED")
     throw new DomainError("forbidden", "Complete the previous lesson first.");
+}
 
+/** Starts a lesson session. Refuses locked or unpublished lessons. */
+export async function startLessonSession(prisma: PrismaClient, userId: string, lessonId: string) {
+  await assertLessonStartable(prisma, userId, lessonId);
   return prisma.$transaction(async (tx) => {
     const session = await tx.learningSession.create({ data: { userId, lessonId, type: "LESSON" } });
     // Mark the lesson in progress if it has no progress yet, and leave any existing row alone

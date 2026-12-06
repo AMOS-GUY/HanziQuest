@@ -50,7 +50,12 @@ export interface ProgressDelta {
 }
 
 export const learningApi = {
-  startSession: (lessonId: string) => post<{ sessionId: string }>("/api/sessions", { lessonId }),
+  /** `resumeSessionId`: continue a session saved on this device (D-110); `resumed` says if it did. */
+  startSession: (lessonId: string, resumeSessionId?: string) =>
+    post<{ sessionId: string; resumed?: boolean }>("/api/sessions", {
+      lessonId,
+      ...(resumeSessionId ? { resumeSessionId } : {}),
+    }),
   startReview: () => post<{ sessionId: string }>("/api/sessions", { type: "REVIEW" }),
   completeSession: (sessionId: string) =>
     post<{

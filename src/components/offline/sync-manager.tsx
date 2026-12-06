@@ -5,7 +5,8 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { CircleCheck, CloudOff, RefreshCcw } from "lucide-react";
 import { getDb, getMeta } from "@/features/offline/client/db";
 import { adoptAccount } from "@/features/offline/client/account";
-import { flushOutbox } from "@/features/offline/client/sync";
+import { flushOutbox, recoverAbandoned } from "@/features/offline/client/sync";
+import { SENDING_STALE_MS } from "@/features/offline/drafts";
 
 const RETRY_MS = 60_000;
 
@@ -41,7 +42,7 @@ export function SyncManager({ userId }: { userId: string }) {
   const online = useOnline();
   const counts = useLiveQuery(async () => {
     const db = getDb();
-    if (!db) return { pending: 0, rejected: 0, signedOut: false };
+    if (!db) return { pending: 0, rejected: 0, sending: 0, signedOut: false };
     const [rows, stop] = await Promise.all([
       db.outbox.where("userId").equals(userId).toArray(),
       getMeta(`syncStop:${userId}`),
@@ -49,10 +50,21 @@ export function SyncManager({ userId }: { userId: string }) {
     return {
       pending: rows.filter((r) => r.status === "pending").length,
       rejected: rows.filter((r) => r.status === "rejected").length,
+      sending: rows.filter((r) => r.status === "sending").length,
       signedOut: stop === "signed-out",
     };
   }, [userId]);
   const pending = counts?.pending ?? 0;
+  const sending = counts?.sending ?? 0;
+
+  // Attempts a closed or crashed tab was still sending are queued once they are stale (D-110).
+  useEffect(() => {
+    if (sending === 0) return;
+    const recover = () => void recoverAbandoned(userId).catch(() => undefined);
+    recover();
+    const timer = window.setInterval(recover, SENDING_STALE_MS / 3);
+    return () => window.clearInterval(timer);
+  }, [sending, userId]);
   // Shown for a few seconds after the server confirmed an upload, never before.
   const [synced, setSynced] = useState(false);
   useEffect(() => {

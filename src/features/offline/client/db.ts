@@ -3,15 +3,23 @@
 import Dexie, { type EntityTable } from "dexie";
 import type { PracticePayload } from "@/features/exercises/dto";
 import type { LibraryEntry } from "../library";
+import type { DraftState } from "../drafts";
 
-/** A learning event waiting to be uploaded. Owned by one user; never uploaded for another. */
+/**
+ * A learning event waiting to be uploaded. Owned by one user; never uploaded for another.
+ *
+ * Status (D-110): an online attempt is written here as "sending" before its request, so closing
+ * the tab mid-request can't lose it. The tab deletes it once the server confirms, or makes it
+ * "pending" when the request fails; one left "sending" is queued after `SENDING_STALE_MS`.
+ * "pending" waits for upload; "rejected" was refused by the server.
+ */
 export interface OutboxEvent {
   id: string;
   userId: string;
   type: "attempt" | "lesson.complete";
   payload: Record<string, unknown>;
   createdAt: string;
-  status: "pending" | "rejected";
+  status: "sending" | "pending" | "rejected";
   tries: number;
   error?: string;
 }
@@ -54,14 +62,27 @@ export interface OfflineRun {
   /** `${userId}:${kind}:${refId}` */
   key: string;
   userId: string;
-  kind: "lesson" | "review";
+  /** "lesson-online": a lesson practised online, continued in its session (D-110). */
+  kind: "lesson" | "review" | "lesson-online";
   /** Lesson id or review session id. */
   refId: string;
   /** Lesson content version the results belong to (lessons only). */
   contentVersion?: number;
   results: Record<string, string>;
   attemptIds: string[];
+  /** The server session the results belong to (online lesson runs, D-110). */
+  sessionId?: string;
   updatedAt: string;
+}
+
+/**
+ * The unfinished drawing of the exercise in progress (D-110), one per account and practice
+ * context (`${userId}:${context}`). Never an answer: nothing is graded or synced from it.
+ */
+export interface DraftRow extends DraftState {
+  key: string;
+  userId: string;
+  context: string;
 }
 
 export interface MetaRow {
@@ -76,6 +97,7 @@ class HanziQuestDb extends Dexie {
   reviewPacks!: EntityTable<ReviewPack, "userId">;
   runs!: EntityTable<OfflineRun, "key">;
   library!: EntityTable<LibraryEntry, "key">;
+  drafts!: EntityTable<DraftRow, "key">;
 
   constructor() {
     super("hanziquest");
@@ -90,6 +112,8 @@ class HanziQuestDb extends Dexie {
     this.version(3).stores({ runs: "key, userId" });
     // D-109: the offline character library, one entry per account and character.
     this.version(4).stores({ library: "key, userId" });
+    // D-110: unfinished handwriting, one draft per account and practice context.
+    this.version(5).stores({ drafts: "key, userId" });
   }
 }
 

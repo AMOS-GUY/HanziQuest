@@ -4,7 +4,7 @@ import { requireUser } from "@/lib/auth/session";
 import { prisma } from "@/lib/database/prisma";
 import { getLessonPractice } from "@/features/learning/lesson-data";
 import { getLessonState } from "@/features/progression/lesson-states";
-import { PracticeRunner } from "@/components/lessons/practice-runner";
+import { LessonPractice } from "@/components/lessons/lesson-practice";
 
 export const metadata: Metadata = { title: "Practice" };
 
@@ -18,14 +18,17 @@ export default async function LessonPracticePage({
   const state = await getLessonState(prisma, user.id, lessonId);
   if (!state) notFound();
   if (state === "LOCKED") redirect(`/learn/${lessonId}`);
-  const payload = await getLessonPractice(lessonId);
-  if (!payload) notFound();
+  const [payload, lesson] = await Promise.all([
+    getLessonPractice(lessonId),
+    prisma.lesson.findUnique({ where: { id: lessonId }, select: { contentVersion: true } }),
+  ]);
+  if (!payload || !lesson) notFound();
   return (
-    <PracticeRunner
+    <LessonPractice
       payload={payload}
-      mode={{ kind: "lesson", lessonId }}
+      lessonId={lessonId}
       userId={user.id}
-      exitHref={`/learn/${lessonId}`}
+      contentVersion={lesson.contentVersion}
     />
   );
 }

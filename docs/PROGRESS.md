@@ -350,6 +350,15 @@ Target public beta: **2026-12-08**.
 - [x] Tests: unit (12), integration (4), e2e `offline-library.spec.ts` (overlapping lessons, offline search and lookup, reload, removal, re-download, sign-out, phone width); 4/4 over two repeats
 - [ ] Not offline: characters of lessons that aren't downloaded, pronunciation, writing history. Older packages need "Update offline copy" to join the library
 
+### Handwriting persistence (2026-12-07, D-110)
+
+- [x] Unfinished writing saved after every stroke (Dexie version 5 `drafts`) and restored after a reload or browser restart, online and offline; checked against exercise, characters, content version and age
+- [x] Online lessons continue their session after a reload (`resumeOrStartLessonSession`, `runs` kind `lesson-online`); a finished or foreign session starts the lesson over
+- [x] Online attempts written ahead to the outbox (`sending`); a lost response or closed tab is uploaded later; server errors and an expired sign-in keep the attempt; the server stores and rewards it once
+- [x] Drafts cleared on sign-out, account switch and with their download; blocked storage is reported and practice still works
+- [x] Tests: unit (10), integration (6), e2e `handwriting-drafts.spec.ts` (6: reload and browser restart, lost response, server error, offline, sign-out and account switch, cleared and unavailable storage)
+- [ ] Guided tracing restarts its character after a reload; online review, weak and single-character practice keep no drafts; two tabs share one draft
+
 ## Session log
 
 ### 2026-11-10 — Session 1 (M0 + M1)

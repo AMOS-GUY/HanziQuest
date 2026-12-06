@@ -2,6 +2,47 @@
 
 Newest first. Each entry: decision, why, consequences.
 
+## 2026-12-07 — Handwriting persistence
+
+**D-110 · Unfinished writing is kept on the device; every online attempt is written ahead to the
+outbox; an online lesson continues its session after a reload.** The drawing of the exercise in
+progress (strokes per character, the character being written, hint level, time spent) is saved
+in Dexie version 5 `drafts` after every finished stroke, one draft per account and practice
+context (`lesson:<id>` online, `offline-lesson:<id>`, `review:<sessionId>`). It is restored only
+for the same exercise, characters and content version, within 30 days, after checking every point
+(`features/offline/drafts.ts`). Checking or skipping deletes it. Before an online attempt is sent,
+it is stored in the outbox as `sending`. The tab deletes it when the server answers, makes it
+`pending` on a network failure, server error or expired sign-in (401), and deletes it on any
+other refusal. One still `sending` after 45 seconds (the tab closed mid-request) is queued and
+uploaded through `/api/sync` under the same event id. An online lesson keeps its place in `runs`
+(kind `lesson-online`) with its session id. On return, `POST /api/sessions` with
+`resumeSessionId` continues that session only if it is the learner's, for the same lesson, and
+not finished (`resumeOrStartLessonSession`). Otherwise a new session starts and the lesson starts
+over.
+
+- **Why:** a reload, a closed tab or a browser restart lost the drawing in progress, and an online
+  lesson restarted at exercise one. An attempt whose request was in flight when the tab closed
+  was lost. Completion needs every exercise attempted in one session, so continuing the lesson
+  has to continue its session.
+- **Exactly once is the server's job:** `ExerciseAttempt.clientEventId` is unique, concurrent
+  duplicates return the stored attempt (P2002), and XP rows have idempotency keys. A second
+  delivery of the same attempt, whether direct then uploaded or both at once, changes nothing.
+  Tested in `tests/integration/handwriting-persistence.test.ts`. The `sending` status only
+  avoids needless second uploads; it isn't what prevents double counting.
+- **Authority:** a draft is never graded, queued, synced or rewarded. The device still grades
+  only for instant feedback (offline lessons, as before); XP, mastery, schedules and progress
+  come from the server.
+- **Consequences:**
+  - Guided tracing (Hanzi Writer quiz) restarts its character after a reload. A stroke in
+    progress (finger still down) isn't saved.
+  - Two tabs on the same lesson share one draft (the last write wins).
+  - Drafts are deleted on sign-out, on account switch and with their download.
+  - Where IndexedDB is unavailable or full, practice works, the attempt is sent without the
+    write-ahead copy, and the page says unfinished writing isn't kept.
+  - Online review rounds, weak-character practice and single-character practice don't keep
+    drafts (their round is chosen fresh on each visit).
+  - Session start answers 200 with `resumed: true` when continuing, 201 for a new session.
+
 ## 2026-12-07 — Offline character library
 
 **D-109 · Downloaded lessons carry their characters; the device keeps one library entry per

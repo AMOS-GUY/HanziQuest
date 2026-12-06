@@ -64,6 +64,7 @@ export function OfflineReview() {
         exitHref="/offline"
         resume={resume ?? undefined}
         onProgress={onProgress}
+        persist={{ context: `review:${pack.sessionId}` }}
         onDone={done}
       />
     </>
