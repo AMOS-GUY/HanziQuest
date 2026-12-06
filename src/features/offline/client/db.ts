@@ -39,6 +39,25 @@ export interface ReviewPack {
   payload: PracticePayload;
 }
 
+/**
+ * A downloaded lesson or review round in progress on this device (D-108): what was answered and
+ * which attempts were queued, so a reload continues instead of starting over. Not learner work
+ * by itself (the attempts are in the outbox), so it is deleted with the download.
+ */
+export interface OfflineRun {
+  /** `${userId}:${kind}:${refId}` */
+  key: string;
+  userId: string;
+  kind: "lesson" | "review";
+  /** Lesson id or review session id. */
+  refId: string;
+  /** Lesson content version the results belong to (lessons only). */
+  contentVersion?: number;
+  results: Record<string, string>;
+  attemptIds: string[];
+  updatedAt: string;
+}
+
 export interface MetaRow {
   key: string;
   value: string;
@@ -49,6 +68,7 @@ class HanziQuestDb extends Dexie {
   packages!: EntityTable<LessonPackage, "lessonId">;
   meta!: EntityTable<MetaRow, "key">;
   reviewPacks!: EntityTable<ReviewPack, "userId">;
+  runs!: EntityTable<OfflineRun, "key">;
 
   constructor() {
     super("hanziquest");
@@ -59,6 +79,8 @@ class HanziQuestDb extends Dexie {
     });
     // D-104: adds review packs; the other tables and their data are kept as they are.
     this.version(2).stores({ reviewPacks: "userId" });
+    // D-108: remembers runs in progress; nothing else changes.
+    this.version(3).stores({ runs: "key, userId" });
   }
 }
 

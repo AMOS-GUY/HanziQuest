@@ -9,11 +9,13 @@ import { getDb, type ReviewPack } from "@/features/offline/client/db";
 import { getActiveAccount } from "@/features/offline/client/account";
 import { removeReviewPack } from "@/features/offline/client/sync";
 import { SyncManager } from "./sync-manager";
+import { useOfflineRun } from "./use-offline-run";
 
 /**
  * Runs the downloaded review round from IndexedDB (D-104). Writing is graded on the device for
  * feedback only; the attempts are queued and graded again by the server when they sync, which
- * is when the schedule changes. A finished round is removed: download a fresh one when online.
+ * is when the schedule changes. A reload continues the round (D-108), so no character is queued
+ * twice. A finished round is removed: download a fresh one when online.
  */
 export function OfflineReview() {
   // Only the active account's round is usable; another account's is never shown.
@@ -25,10 +27,20 @@ export function OfflineReview() {
   // Held once loaded: finishing removes the stored round, and the summary must stay on screen.
   const [pack, setPack] = useState<ReviewPack | null>();
   if (pack === undefined && stored !== undefined) setPack(stored);
+  const { resume, onProgress, finish } = useOfflineRun(
+    pack
+      ? {
+          userId: pack.userId,
+          kind: "review",
+          refId: pack.sessionId,
+          exerciseIds: pack.payload.exercises.map((e) => e.id),
+        }
+      : null,
+  );
   const owner = pack?.userId;
   const done = useCallback(() => {
-    if (owner) void removeReviewPack(owner);
-  }, [owner]);
+    if (owner) void finish().then(() => removeReviewPack(owner));
+  }, [owner, finish]);
 
   if (pack === undefined) return null;
   if (!pack) {
@@ -41,6 +53,7 @@ export function OfflineReview() {
       </div>
     );
   }
+  if (resume === undefined) return null;
   return (
     <>
       <SyncManager userId={pack.userId} />
@@ -49,6 +62,8 @@ export function OfflineReview() {
         mode={{ kind: "review", sessionId: pack.sessionId }}
         userId={pack.userId}
         exitHref="/offline"
+        resume={resume ?? undefined}
+        onProgress={onProgress}
         onDone={done}
       />
     </>

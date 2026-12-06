@@ -1,7 +1,16 @@
 "use client";
 
-import { getDb, getDeviceId, type LessonPackage, type OutboxEvent, type ReviewPack } from "./db";
+import {
+  getDb,
+  getDeviceId,
+  getMeta,
+  setMeta,
+  type LessonPackage,
+  type OutboxEvent,
+  type ReviewPack,
+} from "./db";
 import type { PracticePayload } from "@/features/exercises/dto";
+import { flushStopReason, type FlushStop } from "../resume";
 
 const BATCH = 25;
 
@@ -26,6 +35,21 @@ export interface FlushResult {
   rejected: number;
   /** True when the upload stopped because the network or session is unavailable. */
   interrupted: boolean;
+  /** Why it stopped (D-108): no answer, signed out or expired, or a server problem. */
+  reason?: FlushStop;
+}
+
+const lastSyncedKey = (userId: string) => `lastSynced:${userId}`;
+
+/** When the server last confirmed an upload from this device for this account (ISO). */
+export function lastSyncedAt(userId: string) {
+  return getMeta(lastSyncedKey(userId));
+}
+
+/** Why the last upload attempt for this account stopped, until one succeeds. */
+const stopKey = (userId: string) => `syncStop:${userId}`;
+export function lastSyncStop(userId: string) {
+  return getMeta(stopKey(userId)) as Promise<FlushStop | null>;
 }
 
 let running: Promise<FlushResult> | null = null;
@@ -38,7 +62,19 @@ export function flushOutbox(userId: string): Promise<FlushResult> {
   return running;
 }
 
-async function doFlush(userId: string): Promise<FlushResult> {
+function doFlush(userId: string): Promise<FlushResult> {
+  return flushOnce(userId).then(async (r) => {
+    const db = getDb();
+    if (db) {
+      if (r.interrupted && r.reason) await setMeta(stopKey(userId), r.reason);
+      else await db.meta.delete(stopKey(userId));
+      if (r.sent > 0) await setMeta(lastSyncedKey(userId), new Date().toISOString());
+    }
+    return r;
+  });
+}
+
+async function flushOnce(userId: string): Promise<FlushResult> {
   const db = getDb();
   const result: FlushResult = { sent: 0, rejected: 0, interrupted: false };
   if (!db) return result;
@@ -71,7 +107,7 @@ async function doFlush(userId: string): Promise<FlushResult> {
         }),
       });
     } catch {
-      return { ...result, interrupted: true };
+      return { ...result, interrupted: true, reason: flushStopReason(null) };
     }
     if (response.status === 413) {
       if (batchSize > 1) {
@@ -87,7 +123,7 @@ async function doFlush(userId: string): Promise<FlushResult> {
       await db.outbox.bulkUpdate(
         batch.map((e) => ({ key: e.id, changes: { tries: e.tries + 1 } })),
       );
-      return { ...result, interrupted: true };
+      return { ...result, interrupted: true, reason: flushStopReason(response.status) };
     }
     const body = (await response.json()) as {
       results: { id: string; status: "processed" | "duplicate" | "rejected"; error?: string }[];
@@ -124,12 +160,53 @@ export async function downloadLesson(userId: string, lessonId: string): Promise<
     payload: PracticePayload;
   };
   const pkg: LessonPackage = { ...body, userId, downloadedAt: new Date().toISOString() };
-  await db.packages.put(pkg);
+  const previous = await db.packages.get(lessonId);
+  await db.transaction("rw", db.packages, db.runs, async () => {
+    await db.packages.put(pkg);
+    // A run saved for other content can't continue on the new exercises.
+    if (previous && previous.contentVersion !== pkg.contentVersion)
+      await db.runs
+        .where("userId")
+        .equals(userId)
+        .filter((r) => r.refId === lessonId)
+        .delete();
+  });
   return pkg;
 }
 
+/** Removes a downloaded lesson and its saved place. Queued results are kept and still sync. */
 export async function removeLesson(lessonId: string) {
-  await getDb()?.packages.delete(lessonId);
+  const db = getDb();
+  if (!db) return;
+  await db.transaction("rw", db.packages, db.runs, async () => {
+    await db.packages.delete(lessonId);
+    await db.runs.filter((r) => r.kind === "lesson" && r.refId === lessonId).delete();
+  });
+}
+
+/**
+ * The server's current version of each downloaded lesson (null: no longer available to this
+ * learner). Null overall when the server couldn't be asked.
+ */
+export async function lessonVersions(
+  lessonIds: readonly string[],
+): Promise<Record<string, number | null> | null> {
+  if (lessonIds.length === 0) return {};
+  try {
+    const response = await fetch("/api/lessons/versions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ lessonIds }),
+    });
+    if (!response.ok) return null;
+    const body = (await response.json()) as {
+      lessons: { lessonId: string; contentVersion: number | null }[];
+    };
+    return Object.fromEntries(body.lessons.map((l) => [l.lessonId, l.contentVersion]));
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -161,8 +238,18 @@ export async function downloadReviewPack(userId: string): Promise<ReviewPack> {
   return pack;
 }
 
+/** Removes the review round and its saved place. Queued results are kept and still sync. */
 export async function removeReviewPack(userId: string) {
-  await getDb()?.reviewPacks.delete(userId);
+  const db = getDb();
+  if (!db) return;
+  await db.transaction("rw", db.reviewPacks, db.runs, async () => {
+    await db.reviewPacks.delete(userId);
+    await db.runs
+      .where("userId")
+      .equals(userId)
+      .filter((r) => r.kind === "review")
+      .delete();
+  });
 }
 
 /** Removes a queued event the server refused (it will never be accepted). */

@@ -2,6 +2,25 @@
 
 Newest first. Each entry: decision, why, consequences.
 
+## 2026-12-07 — Offline learning reliability
+
+**D-108 · An offline run remembers its place; the offline page says exactly what works offline.**
+The device stores the place of a downloaded lesson or review round in progress (Dexie `runs`,
+store version 3): its results per exercise and queued attempt ids. A reload continues at the
+first open exercise. Uploads record why they stopped (offline, sign-in expired, server problem)
+and when the server last confirmed one. When online, the offline page checks downloaded lesson
+versions (`POST /api/lessons/versions`) and marks outdated or withdrawn downloads. Downloads show
+their size, can be removed (queued results stay), and the page shows storage use and can ask for
+persistent storage.
+
+- **Why:** restarting a review round after a reload queued the same characters twice, and a lesson
+  restarted from exercise one. An expired sign-in looked like a lost connection. The offline page
+  couldn't say a download was stale.
+- **Consequences:** no server grading, scheduling or D-085 rule changes. The run is device feedback
+  only; the server still grades every synced attempt. The version check reveals only versions of
+  lessons the learner can see. New review rounds, practice checks, pronunciation and the library
+  stay online-only, and the offline page says so.
+
 ## 2026-12-06 — Curriculum quality
 
 **D-105 · A recall prompt that two words would answer shows the other field too.**

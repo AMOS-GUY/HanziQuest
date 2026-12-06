@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { CircleCheck, CloudOff, RefreshCcw } from "lucide-react";
-import { getDb } from "@/features/offline/client/db";
+import { getDb, getMeta } from "@/features/offline/client/db";
 import { adoptAccount } from "@/features/offline/client/account";
 import { flushOutbox } from "@/features/offline/client/sync";
 
@@ -41,11 +41,15 @@ export function SyncManager({ userId }: { userId: string }) {
   const online = useOnline();
   const counts = useLiveQuery(async () => {
     const db = getDb();
-    if (!db) return { pending: 0, rejected: 0 };
-    const rows = await db.outbox.where("userId").equals(userId).toArray();
+    if (!db) return { pending: 0, rejected: 0, signedOut: false };
+    const [rows, stop] = await Promise.all([
+      db.outbox.where("userId").equals(userId).toArray(),
+      getMeta(`syncStop:${userId}`),
+    ]);
     return {
       pending: rows.filter((r) => r.status === "pending").length,
       rejected: rows.filter((r) => r.status === "rejected").length,
+      signedOut: stop === "signed-out",
     };
   }, [userId]);
   const pending = counts?.pending ?? 0;
@@ -82,6 +86,11 @@ export function SyncManager({ userId }: { userId: string }) {
         <>
           <CloudOff className="size-4" aria-hidden />
           Offline{pending > 0 ? ` · ${pending} saved on this device` : ""}
+        </>
+      ) : pending > 0 && counts?.signedOut ? (
+        <>
+          <CloudOff className="size-4" aria-hidden />
+          Sign in to sync {pending}
         </>
       ) : pending > 0 ? (
         <>

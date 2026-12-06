@@ -24,6 +24,7 @@ import {
   type ProgressDelta,
 } from "@/features/exercises/client-api";
 import { enqueue } from "@/features/offline/client/sync";
+import { mergeAttemptIds } from "@/features/offline/resume";
 import { cn } from "@/lib/utilities/cn";
 import { PREVIEW_PRACTICE_NOTICE, saveStatusText, type SaveState } from "./save-status";
 
@@ -113,6 +114,8 @@ export function PracticeRunner({
   userId,
   exitHref,
   onDone,
+  resume,
+  onProgress,
 }: {
   payload: PracticePayload;
   mode?: PracticeMode;
@@ -121,6 +124,10 @@ export function PracticeRunner({
   exitHref: string;
   /** Called once when the round is finished (`queued`: something waits to sync). */
   onDone?: (result: { queued: boolean }) => void;
+  /** Saved progress of an offline run to continue (D-108). */
+  resume?: { results: Record<string, string>; attemptIds: string[]; index: number };
+  /** Called after each answer with what to save for continuing later (offline runs, D-108). */
+  onProgress?: (progress: { results: Record<string, string>; attemptIds: string[] }) => void;
 }) {
   const { exercises, strokeData, candidates } = payload;
   const lessonId = mode.kind === "lesson" ? mode.lessonId : undefined;
@@ -130,10 +137,13 @@ export function PracticeRunner({
     mode.kind === "review" ? (mode.sessionId ?? null) : null,
   );
   const [sessionError, setSessionError] = useState<string>();
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() =>
+    resume && resume.index < exercises.length ? resume.index : 0,
+  );
+  const resumedAt = useRef(resume && resume.index < exercises.length ? resume.index : null);
   const [phase, setPhase] = useState<"answer" | "feedback" | "done">("answer");
   const [drawings, setDrawings] = useState<InkStroke[][]>(
-    () => exercises[0]?.characters.map(() => []) ?? [],
+    () => exercises[resumedAt.current ?? 0]?.characters.map(() => []) ?? [],
   );
   const [active, setActive] = useState(0);
   const promptRef = useRef<HTMLDivElement>(null);
@@ -161,7 +171,13 @@ export function PracticeRunner({
   const [hintLevel, setHintLevel] = useState(0);
   const [outcome, setOutcome] = useState<Outcome>();
   const [saves, setSaves] = useState<Record<string, SaveState>>({});
-  const [results, setResults] = useState<Record<string, EvaluationBand | "SKIPPED">>({});
+  const [results, setResults] = useState<Record<string, EvaluationBand | "SKIPPED">>(
+    () =>
+      (resumedAt.current !== null ? resume!.results : {}) as Record<
+        string,
+        EvaluationBand | "SKIPPED"
+      >,
+  );
   const [completion, setCompletion] = useState<{
     nextLessonId: string | null;
     queued: boolean;
@@ -176,6 +192,18 @@ export function PracticeRunner({
   const startedAt = useRef(Date.now());
   const payloads = useRef(new Map<string, Record<string, unknown>>());
   const savedExercises = useRef(new Set<string>());
+  /** Attempts queued before a reload (offline runs); they still belong to this lesson. */
+  const earlierAttempts = useRef(resumedAt.current !== null ? resume!.attemptIds : []);
+
+  // Offline runs save their place after each answer, so a reload continues here (D-108).
+  const answered = Object.keys(results).length;
+  useEffect(() => {
+    if (!onProgress || answered === 0) return;
+    onProgress({
+      results,
+      attemptIds: mergeAttemptIds(earlierAttempts.current, [...payloads.current.keys()]),
+    });
+  }, [results, answered, onProgress]);
 
   const exercise = exercises[index];
 
@@ -315,7 +343,11 @@ export function PracticeRunner({
       return enqueue(userId, {
         id: crypto.randomUUID(),
         type: "lesson.complete",
-        payload: { lessonId, sessionId, attemptIds: [...payloads.current.keys()] },
+        payload: {
+          lessonId,
+          sessionId,
+          attemptIds: mergeAttemptIds(earlierAttempts.current, [...payloads.current.keys()]),
+        },
       });
     };
     const anyQueued = Object.values(saves).some((v) => v === "queued");
@@ -520,6 +552,11 @@ export function PracticeRunner({
           {index + 1}/{exercises.length}
         </span>
       </div>
+      {resumedAt.current !== null && resumedAt.current === index && phase === "answer" ? (
+        <p role="status" className="text-muted-foreground text-sm font-bold">
+          Continuing where you stopped. Earlier answers are saved on this device.
+        </p>
+      ) : null}
 
       {finishError ? (
         <Alert variant="error" className="flex flex-col gap-2">
