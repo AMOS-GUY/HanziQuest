@@ -155,3 +155,6 @@ npm run content:validate
 - Offline review rounds (D-104): `POST /api/reviews/download` starts the `REVIEW` session while
   online; the device keeps one round per account (`reviewPacks`, Dexie version 2) and queues
   attempts in the outbox. The device never computes a schedule or XP; the server does on sync.
+- Offline runs (D-108): Dexie version 3 `runs` keeps the place of a downloaded lesson or round
+  (`features/offline/resume.ts`, `client/runs.ts`). It's device feedback only; the lesson
+  completion must keep naming the attempt ids from before a reload (`mergeAttemptIds`).

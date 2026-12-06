@@ -24,6 +24,7 @@ export async function adoptAccount(userId: string) {
   if (previous !== userId) await setMeta(ACTIVE, userId);
   await db.packages.where("userId").notEqual(userId).delete();
   await db.reviewPacks.where("userId").notEqual(userId).delete();
+  await db.runs.where("userId").notEqual(userId).delete();
 }
 
 export async function getActiveAccount() {
@@ -59,6 +60,9 @@ export async function prepareSignOut(
   }
   await db.packages.where("userId").equals(userId).delete();
   await db.reviewPacks.delete(userId);
+  await db.runs.where("userId").equals(userId).delete();
+  // Sync status for this account (last sync time, why the last upload stopped).
+  await db.meta.bulkDelete([`lastSynced:${userId}`, `syncStop:${userId}`]);
   // Rejected events have been seen by the server already; they hold no value after sign-out.
   await db.outbox
     .where("userId")

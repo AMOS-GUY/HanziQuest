@@ -1,15 +1,19 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useLiveQuery } from "dexie-react-hooks";
 import { CircleAlert, CircleCheck, Loader2, RefreshCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
-import { getDb } from "@/features/offline/client/db";
+import { getDb, getMeta } from "@/features/offline/client/db";
 import { dismissRejected, flushOutbox } from "@/features/offline/client/sync";
 import { useOnline } from "./sync-manager";
 
-type Outcome = { kind: "synced"; sent: number } | { kind: "interrupted" } | null;
+type Outcome =
+  | { kind: "synced"; sent: number }
+  | { kind: "interrupted"; reason?: "offline" | "signed-out" | "server" }
+  | null;
 
 /**
  * What this device still has to upload, and what the server refused (D-104). Counts come from
@@ -21,6 +25,14 @@ export function SyncPanel({ userId }: { userId: string }) {
     async () => (await getDb()?.outbox.where("userId").equals(userId).sortBy("createdAt")) ?? [],
     [userId],
   );
+  // Why the last upload stopped and when one last succeeded (D-108); live from the meta table.
+  const status = useLiveQuery(async () => {
+    const [stop, last] = await Promise.all([
+      getMeta(`syncStop:${userId}`),
+      getMeta(`lastSynced:${userId}`),
+    ]);
+    return { stop, last };
+  }, [userId]);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState<Outcome>(null);
 
@@ -34,7 +46,11 @@ export function SyncPanel({ userId }: { userId: string }) {
     setOutcome(null);
     try {
       const r = await flushOutbox(userId);
-      setOutcome(r.interrupted ? { kind: "interrupted" } : { kind: "synced", sent: r.sent });
+      setOutcome(
+        r.interrupted
+          ? { kind: "interrupted", reason: r.reason }
+          : { kind: "synced", sent: r.sent },
+      );
     } finally {
       setBusy(false);
     }
@@ -47,9 +63,20 @@ export function SyncPanel({ userId }: { userId: string }) {
       </h2>
       {pending > 0 ? (
         <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
-          <p className="font-bold">
-            {pending} result{pending === 1 ? "" : "s"} saved on this device, not synced yet.
-          </p>
+          <div>
+            <p className="font-bold">
+              {pending} result{pending === 1 ? "" : "s"} saved on this device, not synced yet.
+            </p>
+            {status?.last ? (
+              <p className="text-muted-foreground text-sm">
+                Last synced{" "}
+                {new Date(status.last).toLocaleString(undefined, {
+                  dateStyle: "medium",
+                  timeStyle: "short",
+                })}
+              </p>
+            ) : null}
+          </div>
           <Button
             size="sm"
             variant="secondary"
@@ -65,6 +92,20 @@ export function SyncPanel({ userId }: { userId: string }) {
         {outcome?.kind === "synced" && pending === 0 ? (
           <span className="text-primary flex items-center gap-1">
             <CircleCheck className="size-4" aria-hidden /> Everything is synced.
+          </span>
+        ) : pending > 0 && status?.stop === "signed-out" ? (
+          <span className="flex flex-wrap items-center gap-1">
+            <CircleAlert className="size-4" aria-hidden /> Your sign-in has expired. Your results
+            are still saved here.{" "}
+            <Link className="underline" href="/login">
+              Sign in again to sync them
+            </Link>
+            .
+          </span>
+        ) : pending > 0 && status?.stop === "server" ? (
+          <span className="flex items-center gap-1">
+            <CircleAlert className="size-4" aria-hidden /> The server couldn&apos;t take your
+            results just now. They&apos;re still saved here and will be tried again.
           </span>
         ) : outcome?.kind === "interrupted" ? (
           <span className="flex items-center gap-1">

@@ -332,6 +332,15 @@ Target public beta: **2026-12-08**.
 - [x] Unit (9) and integration (7) tests, including a migration-is-additive check
 - [ ] No data: needs a reviewed, licensed source registered with `provides: ["components"]` (owner). No admin editor, import or learner UI yet (`docs/CHARACTER_COMPONENTS.md`)
 
+### Offline learning reliability (2026-12-07, D-108)
+
+- [x] Audit: new review rounds, practice checks, pronunciation and the library need a connection (verified in code: server-chosen sessions and questions, uncached signed-in pages). Kept online-only on purpose and listed on the offline page
+- [x] A reload or browser restart continues a downloaded lesson or review round where the learner stopped; nothing is queued twice
+- [x] Sync states: offline, sign-in expired (link to sign in), server problem (retried), refused (removable); "Last synced" after a confirmed upload
+- [x] Download management: size, date, in-progress state, outdated or withdrawn lessons (version check when online), remove a lesson or round (queued results stay), storage use and persistent-storage request
+- [x] Tests: unit (9), integration (2), e2e `offline-resume.spec.ts` (reload resume, expired sign-in, failing server and retry, removal keeps results, phone width)
+- [ ] Not offline: starting review rounds, practice checks, pronunciation, the library. A drawing in progress isn't saved across a reload
+
 ## Session log
 
 ### 2026-11-10 — Session 1 (M0 + M1)

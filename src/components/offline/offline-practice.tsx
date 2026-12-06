@@ -8,8 +8,9 @@ import { PracticeRunner } from "@/components/lessons/practice-runner";
 import { getDb } from "@/features/offline/client/db";
 import { getActiveAccount } from "@/features/offline/client/account";
 import { SyncManager } from "./sync-manager";
+import { useOfflineRun } from "./use-offline-run";
 
-/** Runs a downloaded lesson from IndexedDB. */
+/** Runs a downloaded lesson from IndexedDB, continuing a run in progress (D-108). */
 export function OfflinePractice() {
   const lessonId = useSearchParams().get("lesson") ?? "";
   // Only the active account's downloads are usable; another account's are never shown.
@@ -17,6 +18,17 @@ export function OfflinePractice() {
     const [owner, found] = await Promise.all([getActiveAccount(), getDb()?.packages.get(lessonId)]);
     return found && owner && found.userId === owner ? found : null;
   }, [lessonId]);
+  const { resume, onProgress, finish } = useOfflineRun(
+    pkg
+      ? {
+          userId: pkg.userId,
+          kind: "lesson",
+          refId: pkg.lessonId,
+          exerciseIds: pkg.payload.exercises.map((e) => e.id),
+          contentVersion: pkg.contentVersion,
+        }
+      : null,
+  );
 
   if (pkg === undefined) return null;
   if (!pkg) {
@@ -29,14 +41,19 @@ export function OfflinePractice() {
       </div>
     );
   }
+  if (resume === undefined) return null;
   return (
     <>
       <SyncManager userId={pkg.userId} />
       <PracticeRunner
+        key={`${pkg.lessonId}:${pkg.contentVersion}`}
         payload={pkg.payload}
         mode={{ kind: "lesson", lessonId: pkg.lessonId }}
         userId={pkg.userId}
         exitHref="/offline"
+        resume={resume ?? undefined}
+        onProgress={onProgress}
+        onDone={() => void finish()}
       />
     </>
   );
