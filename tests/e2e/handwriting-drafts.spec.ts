@@ -263,9 +263,9 @@ test("a server error keeps the answer on the device until it syncs", async ({ pa
   expect(await outboxCount(page)).toBe(1);
   await context.unroute("**/api/attempts");
   await context.unroute("**/api/sync");
+  // The app uploads on its own once the server answers again (on load, then every minute).
   await page.goto("/offline");
-  await page.getByRole("button", { name: "Sync now" }).click();
-  await expect.poll(() => outboxCount(page), { timeout: 30_000 }).toBe(0);
+  await expect.poll(() => outboxCount(page), { timeout: 90_000, intervals: [1_000] }).toBe(0);
   expect(await serverCounts(email)).toEqual({ attempts: 1, events: 1, xp: 1 });
 });
 
