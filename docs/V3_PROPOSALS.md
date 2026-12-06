@@ -6,6 +6,9 @@ says what is missing and what a first safe step looks like.
 
 ## 1. Radicals and components (workstream B): blocked on reviewed data
 
+**Update 2026-12-07:** step 2 (the model) is built, empty and source-gated (D-106,
+`docs/CHARACTER_COMPONENTS.md`). The source and the review steps are still open.
+
 **State.**
 
 - `Character.radical` exists, but no imported radical has been reviewed.

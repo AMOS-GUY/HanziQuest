@@ -41,7 +41,8 @@ Each item lands as its own PR, with tests, through the required `verify` and `do
      moves a schedule backwards.
    - Done when: an e2e test runs offline review, reconnect, and checks the schedule matches an
      online run.
-4. **Component data model (no learner UI).**
+4. **Component data model (no learner UI).** Done 2026-12-07 (D-106, `docs/CHARACTER_COMPONENTS.md`),
+   without the admin view: there is nothing to show until a source is registered.
    - The expand-only `Component` and `CharacterComponent` tables, with validation and the
      provenance rules (V3_PROPOSALS §1, steps 2 and 3).
    - An admin read-only view.
