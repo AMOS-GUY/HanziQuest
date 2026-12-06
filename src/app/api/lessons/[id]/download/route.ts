@@ -5,7 +5,7 @@ import { apiError, handleApi, readJson } from "@/lib/api/respond";
 import { rateLimitWrite, requireApiUser } from "@/lib/api/learner";
 import { getLessonPractice } from "@/features/learning/lesson-data";
 import { getLessonState } from "@/features/progression/lesson-states";
-import { recordLessonDownload } from "@/features/offline/downloads";
+import { lessonLibrary, recordLessonDownload } from "@/features/offline/downloads";
 
 const bodySchema = z.object({ deviceId: z.uuid() });
 
@@ -25,12 +25,14 @@ export const POST = handleApi(
     if (!state) return apiError(404, "not_found", "Lesson not found.");
     if (state === "LOCKED")
       return apiError(403, "forbidden", "Complete the previous lesson first.");
-    const [lesson, payload] = await Promise.all([
+    const [lesson, payload, characters] = await Promise.all([
       prisma.lesson.findUniqueOrThrow({
         where: { id },
         select: { id: true, title: true, contentVersion: true },
       }),
       getLessonPractice(id),
+      // The offline character library's part (D-109): this lesson's characters and words.
+      lessonLibrary(prisma, id),
     ]);
     if (!payload) return apiError(404, "not_found", "Lesson not found.");
 
@@ -46,6 +48,7 @@ export const POST = handleApi(
       title: lesson.title,
       contentVersion: lesson.contentVersion,
       payload,
+      characters,
     });
   },
 );

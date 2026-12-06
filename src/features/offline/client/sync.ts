@@ -11,6 +11,7 @@ import {
 } from "./db";
 import type { PracticePayload } from "@/features/exercises/dto";
 import { flushStopReason, type FlushStop } from "../resume";
+import { applyLessonDownload, applyLessonRemoval, type OfflineCharacter } from "../library";
 
 const BATCH = 25;
 
@@ -153,16 +154,31 @@ export async function downloadLesson(userId: string, lessonId: string): Promise<
     body: JSON.stringify({ deviceId }),
   });
   if (!response.ok) throw new Error("Couldn't download this lesson. Try again.");
-  const body = (await response.json()) as {
+  const { characters, ...body } = (await response.json()) as {
     lessonId: string;
     title: string;
     contentVersion: number;
     payload: PracticePayload;
+    /** The offline character library's part (D-109). */
+    characters?: OfflineCharacter[];
   };
-  const pkg: LessonPackage = { ...body, userId, downloadedAt: new Date().toISOString() };
+  const now = new Date().toISOString();
+  const pkg: LessonPackage = {
+    ...body,
+    userId,
+    downloadedAt: now,
+    hasLibrary: Array.isArray(characters),
+  };
   const previous = await db.packages.get(lessonId);
-  await db.transaction("rw", db.packages, db.runs, async () => {
+  await db.transaction("rw", [db.packages, db.runs, db.library], async () => {
     await db.packages.put(pkg);
+    // The library keeps one entry per character; this lesson joins (or leaves) each entry.
+    if (characters) {
+      const existing = await db.library.where("userId").equals(userId).toArray();
+      const change = applyLessonDownload(existing, userId, lessonId, characters, now);
+      await db.library.bulkPut(change.put);
+      await db.library.bulkDelete(change.remove);
+    }
     // A run saved for other content can't continue on the new exercises.
     if (previous && previous.contentVersion !== pkg.contentVersion)
       await db.runs
@@ -174,13 +190,23 @@ export async function downloadLesson(userId: string, lessonId: string): Promise<
   return pkg;
 }
 
-/** Removes a downloaded lesson and its saved place. Queued results are kept and still sync. */
+/**
+ * Removes a downloaded lesson and its saved place. Queued results are kept and still sync.
+ * Library characters another downloaded lesson still needs stay (D-109).
+ */
 export async function removeLesson(lessonId: string) {
   const db = getDb();
   if (!db) return;
-  await db.transaction("rw", db.packages, db.runs, async () => {
+  await db.transaction("rw", [db.packages, db.runs, db.library], async () => {
+    const pkg = await db.packages.get(lessonId);
     await db.packages.delete(lessonId);
     await db.runs.filter((r) => r.kind === "lesson" && r.refId === lessonId).delete();
+    if (pkg) {
+      const existing = await db.library.where("userId").equals(pkg.userId).toArray();
+      const change = applyLessonRemoval(existing, lessonId);
+      await db.library.bulkPut(change.put);
+      await db.library.bulkDelete(change.remove);
+    }
   });
 }
 

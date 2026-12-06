@@ -2,6 +2,7 @@
 
 import Dexie, { type EntityTable } from "dexie";
 import type { PracticePayload } from "@/features/exercises/dto";
+import type { LibraryEntry } from "../library";
 
 /** A learning event waiting to be uploaded. Owned by one user; never uploaded for another. */
 export interface OutboxEvent {
@@ -23,6 +24,11 @@ export interface LessonPackage {
   contentVersion: number;
   downloadedAt: string;
   payload: PracticePayload;
+  /**
+   * False for packages downloaded before the offline character library (D-109): their characters
+   * aren't in the library until the lesson is downloaded again.
+   */
+  hasLibrary?: boolean;
 }
 
 /**
@@ -69,6 +75,7 @@ class HanziQuestDb extends Dexie {
   meta!: EntityTable<MetaRow, "key">;
   reviewPacks!: EntityTable<ReviewPack, "userId">;
   runs!: EntityTable<OfflineRun, "key">;
+  library!: EntityTable<LibraryEntry, "key">;
 
   constructor() {
     super("hanziquest");
@@ -81,6 +88,8 @@ class HanziQuestDb extends Dexie {
     this.version(2).stores({ reviewPacks: "userId" });
     // D-108: remembers runs in progress; nothing else changes.
     this.version(3).stores({ runs: "key, userId" });
+    // D-109: the offline character library, one entry per account and character.
+    this.version(4).stores({ library: "key, userId" });
   }
 }
 

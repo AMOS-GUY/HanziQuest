@@ -6,12 +6,13 @@ const OFFLINE = [
   "The review round you downloaded",
   "Continuing where you stopped after a reload",
   "Saving your results here until they sync",
+  "Looking up and searching the characters of your downloaded lessons",
 ];
 
 const ONLINE = [
   "Starting a new review round (the server picks what is due)",
   "Practice checks (the server chooses and marks the questions)",
-  "Pronunciation, the character library and word lists",
+  "Pronunciation, the full character library and word lists",
   "Your progress, XP and schedule (they update when results sync)",
 ];
 

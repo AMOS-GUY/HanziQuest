@@ -37,7 +37,8 @@ export function OfflineDownload({
   };
 
   if (stored === undefined) return null;
-  const outdated = stored && stored.contentVersion !== contentVersion;
+  // A copy saved before the offline character library (D-109) is refreshed to add its characters.
+  const outdated = stored && (stored.contentVersion !== contentVersion || !stored.hasLibrary);
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       {stored && !outdated ? (

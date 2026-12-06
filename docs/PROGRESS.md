@@ -341,6 +341,15 @@ Target public beta: **2026-12-08**.
 - [x] Tests: unit (9), integration (2), e2e `offline-resume.spec.ts` (reload resume, expired sign-in, failing server and retry, removal keeps results, phone width)
 - [ ] Not offline: starting review rounds, practice checks, pronunciation, the library. A drawing in progress isn't saved across a reload
 
+### Offline character library (2026-12-07, D-109)
+
+- [x] Lesson downloads carry the lesson's characters from their existing records, plus the lesson's words for each (about 0.4–1 KB per lesson)
+- [x] Device library: one entry per account and character with the lessons that need it; removal keeps characters another download needs; a fresh download replaces the lesson's part; cleared on sign-out and account switch
+- [x] `/offline/characters`: search by character (simplified or traditional), pinyin with or without tones, or meaning; lookup with facts, tone shapes, stroke order from the packages, words, source lessons (outdated or withdrawn marked when online) and what needs a connection
+- [x] Sizes measured (`docs/OFFLINE.md`): the repeated per-level candidate set (~105 KB per package) is the largest cost, not the library
+- [x] Tests: unit (12), integration (4), e2e `offline-library.spec.ts` (overlapping lessons, offline search and lookup, reload, removal, re-download, sign-out, phone width); 4/4 over two repeats
+- [ ] Not offline: characters of lessons that aren't downloaded, pronunciation, writing history. Older packages need "Update offline copy" to join the library
+
 ## Session log
 
 ### 2026-11-10 — Session 1 (M0 + M1)

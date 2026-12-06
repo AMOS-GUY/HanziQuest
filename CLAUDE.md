@@ -158,3 +158,7 @@ npm run content:validate
 - Offline runs (D-108): Dexie version 3 `runs` keeps the place of a downloaded lesson or round
   (`features/offline/resume.ts`, `client/runs.ts`). It's device feedback only; the lesson
   completion must keep naming the attempt ids from before a reload (`mergeAttemptIds`).
+- Offline character library (D-109): Dexie version 4 `library`, one entry per account and
+  character, with the downloaded lessons that need it (`features/offline/library.ts`). Change
+  it only through `applyLessonDownload`/`applyLessonRemoval` in the package's transaction. Never
+  copy stroke data into it (read it from packages), and never derive facts on the device.
