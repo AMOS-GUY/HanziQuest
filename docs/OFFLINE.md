@@ -12,6 +12,7 @@ Everything else needs a connection (see "What works offline" below).
 | Continuing a lesson or round after a reload or browser restart | Yes     | The device saves the run's place (`runs`, D-108).                                               |
 | Removing downloads, seeing storage use, sync status            | Yes     | Local only.                                                                                     |
 | Searching and looking up characters of downloaded lessons      | Yes     | `/offline/characters` reads the device's library (D-109).                                       |
+| Unfinished writing after a reload or browser restart           | Yes     | Saved after every stroke in `drafts` (D-110), online and offline.                               |
 | Starting a new review round                                    | No      | The server chooses what is due and starts the session; a device-made session would break D-085. |
 | Practice checks                                                | No      | The server chooses and marks the questions (D-097); answers never reach the device first.       |
 | Pronunciation, the full character library, word lists          | No      | These pages aren't cached (signed-in HTML is never cached on shared devices).                   |
@@ -21,15 +22,15 @@ The offline page shows this list, so it never claims more than this.
 
 ## Pieces
 
-| Piece                  | Where                                                | Role                                                                                                                                                                                                                                                                                                                           |
-| ---------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Service worker         | `public/sw.js`                                       | Precaches `/offline`, `/offline/practice` and the build assets they reference. Hashed assets are cache-first. Navigations are network-first, falling back to `/offline`. Never caches `/api/*` or signed-in HTML.                                                                                                              |
-| Local database (Dexie) | `src/features/offline/client/db.ts`                  | IndexedDB `hanziquest` (version 4): `packages` (downloaded lessons), `reviewPacks` (one review round per account), `runs` (the place in a run in progress), `library` (one entry per account and character of downloaded lessons), `outbox` (queued events), `meta` (device id, active account, last sync and why it stopped). |
-| Version check          | `POST /api/lessons/versions`                         | When online, the offline page asks which downloads changed or were withdrawn (visible lessons only; others are null).                                                                                                                                                                                                          |
-| Lesson download        | `POST /api/lessons/:id/download`                     | Returns the practice payload and the lesson's characters (library, D-109) for an unlocked lesson and records the device's content version.                                                                                                                                                                                     |
-| Outbox and sync client | `src/features/offline/client/sync.ts`                | Uploads queued events in order, in batches (25, shrinking on 413). Runs on app start, on reconnect, and every 60 s while anything is waiting.                                                                                                                                                                                  |
-| Sync API               | `POST /api/sync`, `features/offline/sync-service.ts` | Applies events idempotently (event id = attempt `clientEventId`), with the same validation and server-side evaluation as online submissions.                                                                                                                                                                                   |
-| Account isolation      | `src/features/offline/client/account.ts`             | See below.                                                                                                                                                                                                                                                                                                                     |
+| Piece                  | Where                                                | Role                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Service worker         | `public/sw.js`                                       | Precaches `/offline`, `/offline/practice` and the build assets they reference. Hashed assets are cache-first. Navigations are network-first, falling back to `/offline`. Never caches `/api/*` or signed-in HTML.                                                                                                                                                                                                         |
+| Local database (Dexie) | `src/features/offline/client/db.ts`                  | IndexedDB `hanziquest` (version 5): `packages` (downloaded lessons), `reviewPacks` (one review round per account), `runs` (the place in a run in progress, offline or an online lesson), `library` (one entry per account and character of downloaded lessons), `drafts` (unfinished writing, D-110), `outbox` (attempts being sent and queued events), `meta` (device id, active account, last sync and why it stopped). |
+| Version check          | `POST /api/lessons/versions`                         | When online, the offline page asks which downloads changed or were withdrawn (visible lessons only; others are null).                                                                                                                                                                                                                                                                                                     |
+| Lesson download        | `POST /api/lessons/:id/download`                     | Returns the practice payload and the lesson's characters (library, D-109) for an unlocked lesson and records the device's content version.                                                                                                                                                                                                                                                                                |
+| Outbox and sync client | `src/features/offline/client/sync.ts`                | Uploads queued events in order, in batches (25, shrinking on 413). Runs on app start, on reconnect, and every 60 s while anything is waiting.                                                                                                                                                                                                                                                                             |
+| Sync API               | `POST /api/sync`, `features/offline/sync-service.ts` | Applies events idempotently (event id = attempt `clientEventId`), with the same validation and server-side evaluation as online submissions.                                                                                                                                                                                                                                                                              |
+| Account isolation      | `src/features/offline/client/account.ts`             | See below.                                                                                                                                                                                                                                                                                                                                                                                                                |
 
 ## Flow
 
@@ -109,6 +110,34 @@ It also says what needs a connection.
   Downloading all 16 stores about 2 MB, of which about 1.7 MB is repeated candidate sets.
   Sharing them per level is the next size improvement; the library adds about 12 KB in all.
 
+## Unfinished writing and attempts in flight (D-110)
+
+| State                        | Where                      | What it means                                                            |
+| ---------------------------- | -------------------------- | ------------------------------------------------------------------------ |
+| Unfinished                   | `drafts`                   | Strokes drawn but not checked. Never graded, queued, synced or rewarded. |
+| Submitted, request in flight | `outbox`, status `sending` | Checked; the request is on its way.                                      |
+| Awaiting sync                | `outbox`, status `pending` | Offline, server error or expired sign-in. Uploaded later.                |
+| Confirmed                    | removed from `outbox`      | The server stored, graded and rewarded it.                               |
+
+- **Drafts.** Saved after every finished stroke (and on Undo, Clear, hint and character
+  changes), one per account and practice context: `lesson:<id>` (online), `offline-lesson:<id>`,
+  `review:<sessionId>` (a downloaded round). On return, a draft is restored only for the same
+  exercise, characters and content version, and when it is under 30 days old. Every point is
+  checked (`features/offline/drafts.ts`), and a draft that doesn't fit is deleted. Restored
+  strokes keep their times; new strokes continue after them. Checking or skipping the exercise
+  deletes the draft.
+- **Write-ahead.** An online attempt is stored as `sending` before its request. The tab deletes
+  it when the server answers, or makes it `pending` on a network failure, a 5xx or 429, or a 401. Other refusals (invalid, locked) delete it and show "Retry". One left `sending` for 45
+  seconds (the tab closed or crashed mid-request) is queued by the sync manager and uploaded
+  through `/api/sync`.
+- **No double counting.** Every copy carries the same `clientEventId`. The server stores an
+  attempt once, returns the stored one for concurrent duplicates and keys XP by attempt, so a
+  second delivery changes nothing. The client status only avoids needless uploads.
+- **Online lessons continue their session.** The place of an online lesson is kept in `runs`
+  (kind `lesson-online`) with its session id. On return, the session is continued if it is
+  still open, the learner's and for the same lesson; otherwise the lesson starts over with a
+  new session, because completion needs every exercise in one session.
+
 ## Runs in progress (D-108)
 
 After each answer, the offline lesson and review pages save the run's place: the device's
@@ -117,7 +146,7 @@ continues at the first exercise without a result. The attempts themselves are al
 outbox, so nothing is queued twice and a review character isn't written twice. The lesson
 completion still names every attempt of the run, including those from before the reload.
 
-- A drawing in progress (not yet checked) is not saved.
+- A drawing in progress is kept separately (`drafts`, D-110).
 - A lesson run is discarded when the downloaded content version changes.
 - A run is deleted with its download, on sign-out and when another account becomes active. It
   holds no learner work: the attempts are in the outbox.
@@ -147,3 +176,9 @@ The offline page and the status pill tell apart:
   the account on the server doesn't clear another device's queue; that happens at that
   device's next sign-out.
 - The service worker is only registered in production builds.
+- Unfinished writing (D-110): guided tracing restarts its character after a reload, and a stroke
+  whose finger or pen is still down isn't saved. Two tabs on the same lesson share one draft
+  (the last write wins). Online review rounds, weak-character practice and single-character
+  practice don't keep drafts. Drafts are stored unencrypted like queued results, and are deleted
+  on sign-out, on account switch and with their download. Where IndexedDB is blocked or full,
+  practice works and the page says unfinished writing isn't kept.

@@ -4,7 +4,7 @@ import { Card, CardTitle } from "@/components/ui/card";
 const OFFLINE = [
   "Lessons you downloaded",
   "The review round you downloaded",
-  "Continuing where you stopped after a reload",
+  "Continuing where you stopped after a reload, including unfinished writing",
   "Saving your results here until they sync",
   "Looking up and searching the characters of your downloaded lessons",
 ];

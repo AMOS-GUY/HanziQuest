@@ -23,13 +23,17 @@ import {
   withRetry,
   type ProgressDelta,
 } from "@/features/exercises/client-api";
-import { enqueue } from "@/features/offline/client/sync";
+import { enqueue, queueSent, settleSent, writeAhead } from "@/features/offline/client/sync";
+import { getDb } from "@/features/offline/client/db";
+import { clearDraft, loadDraft, saveDraft } from "@/features/offline/client/drafts";
+import { hasInk } from "@/features/offline/drafts";
 import { mergeAttemptIds } from "@/features/offline/resume";
 import { cn } from "@/lib/utilities/cn";
 import { PREVIEW_PRACTICE_NOTICE, saveStatusText, type SaveState } from "./save-status";
 
 export type PracticeMode =
-  | { kind: "lesson"; lessonId: string }
+  /** `resumeSessionId`: the session of an online run saved on this device (D-110). */
+  | { kind: "lesson"; lessonId: string; resumeSessionId?: string }
   /** `sessionId`: a review round downloaded for offline use, started online (D-104). */
   | { kind: "review"; sessionId?: string }
   | { kind: "free" }
@@ -116,6 +120,7 @@ export function PracticeRunner({
   onDone,
   resume,
   onProgress,
+  persist,
 }: {
   payload: PracticePayload;
   mode?: PracticeMode;
@@ -126,8 +131,17 @@ export function PracticeRunner({
   onDone?: (result: { queued: boolean }) => void;
   /** Saved progress of an offline run to continue (D-108). */
   resume?: { results: Record<string, string>; attemptIds: string[]; index: number };
-  /** Called after each answer with what to save for continuing later (offline runs, D-108). */
-  onProgress?: (progress: { results: Record<string, string>; attemptIds: string[] }) => void;
+  /** Called after each answer with what to save for continuing later (D-108, D-110). */
+  onProgress?: (progress: {
+    results: Record<string, string>;
+    attemptIds: string[];
+    sessionId?: string;
+  }) => void;
+  /**
+   * Keeps the unfinished drawing on this device (D-110), per account and practice context, so a
+   * reload or browser restart restores it. Never graded or synced from there.
+   */
+  persist?: { context: string; contentVersion?: number };
 }) {
   const { exercises, strokeData, candidates } = payload;
   const lessonId = mode.kind === "lesson" ? mode.lessonId : undefined;
@@ -137,6 +151,8 @@ export function PracticeRunner({
     mode.kind === "review" ? (mode.sessionId ?? null) : null,
   );
   const [sessionError, setSessionError] = useState<string>();
+  /** Set when a saved online run couldn't continue its session and started over (D-110). */
+  const [restarted, setRestarted] = useState(false);
   const [index, setIndex] = useState(() =>
     resume && resume.index < exercises.length ? resume.index : 0,
   );
@@ -202,28 +218,50 @@ export function PracticeRunner({
     onProgress({
       results,
       attemptIds: mergeAttemptIds(earlierAttempts.current, [...payloads.current.keys()]),
+      ...(sessionId ? { sessionId } : {}),
     });
-  }, [results, answered, onProgress]);
+  }, [results, answered, onProgress, sessionId]);
 
   const exercise = exercises[index];
 
   const sessionKind = mode.kind;
   const presetSession = mode.kind === "review" ? mode.sessionId : undefined;
+  const resumeSessionId = mode.kind === "lesson" ? mode.resumeSessionId : undefined;
   useEffect(() => {
     if (sessionKind === "free" || sessionKind === "preview") return;
     if (presetSession) return;
     let cancelled = false;
-    (lessonId ? learningApi.startSession(lessonId) : learningApi.startReview())
-      .then((r) => !cancelled && setSessionId(r.sessionId))
+    (lessonId ? learningApi.startSession(lessonId, resumeSessionId) : learningApi.startReview())
+      .then((r: { sessionId: string; resumed?: boolean }) => {
+        if (cancelled) return;
+        setSessionId(r.sessionId);
+        // The saved session ended elsewhere (finished in another tab, for example): completion
+        // needs every exercise in one session, so the lesson starts over (D-110).
+        if (resumeSessionId && !r.resumed && resumedAt.current !== null) {
+          resumedAt.current = null;
+          earlierAttempts.current = [];
+          setResults({});
+          setIndex(0);
+          resetFor(0);
+          setRestarted(true);
+        }
+      })
       .catch((e: unknown) => {
-        // Offline: practise without a session; the attempts and completion are queued.
-        if (cancelled || isNetworkFailure(e)) return;
+        // Offline: practise without a new session; the attempts and completion are queued. A
+        // saved session still exists on the server, so its attempts keep naming it.
+        if (cancelled) return;
+        if (isNetworkFailure(e)) {
+          if (resumeSessionId) setSessionId(resumeSessionId);
+          return;
+        }
         setSessionError(e instanceof ApiRequestError ? e.message : "Could not start practice.");
       });
     return () => {
       cancelled = true;
     };
-  }, [lessonId, sessionKind, presetSession]);
+    // resetFor only touches state setters and refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lessonId, sessionKind, presetSession, resumeSessionId]);
 
   const doneReported = useRef(false);
   useEffect(() => {
@@ -247,6 +285,70 @@ export function PracticeRunner({
       byHanzi.get(hanzi) ?? fromMakeMeAHanzi(hanzi, strokeData[hanzi]?.medians ?? []);
   }, [candidates, strokeData]);
 
+  // Unfinished drawing (D-110): restored once on arrival, then saved after every change.
+  const draftContext = persist?.context;
+  const draftVersion = persist?.contentVersion;
+  const [draftReady, setDraftReady] = useState(!draftContext);
+  const [restoredDraft, setRestoredDraft] = useState<string | null>(null);
+  const [storageUnavailable, setStorageUnavailable] = useState(false);
+  const draftChain = useRef<Promise<unknown>>(Promise.resolve());
+  useEffect(() => {
+    if (!draftContext) return;
+    let cancelled = false;
+    const first = exercises[resumedAt.current ?? 0];
+    void Promise.resolve()
+      .then(() => {
+        // No IndexedDB (some private modes): practice works, unfinished writing isn't kept.
+        if (!getDb()) throw new Error("storage unavailable");
+        return loadDraft(userId, draftContext, first, draftVersion);
+      })
+      .then((draft) => {
+        if (cancelled || !draft) return;
+        setDrawings(draft.drawings);
+        setActive(draft.active);
+        setHintLevel(draft.hintLevel);
+        startedAt.current = Date.now() - draft.elapsedMs;
+        setRestoredDraft(draft.exerciseId);
+      })
+      .catch(() => !cancelled && setStorageUnavailable(true))
+      .finally(() => !cancelled && setDraftReady(true));
+    return () => {
+      cancelled = true;
+    };
+    // Only on arrival: later exercises start empty.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draftContext, userId]);
+
+  const draftExercise = phase === "answer" && exercise?.type !== "GUIDED_STROKE" ? exercise : null;
+  useEffect(() => {
+    if (!draftContext || !draftReady || !draftExercise) return;
+    const state = hasInk(drawings)
+      ? {
+          exerciseId: draftExercise.id,
+          characters: draftExercise.characters,
+          drawings,
+          active,
+          hintLevel,
+          elapsedMs: Math.min(3_600_000, Date.now() - startedAt.current),
+          ...(draftVersion !== undefined ? { contentVersion: draftVersion } : {}),
+        }
+      : null;
+    draftChain.current = draftChain.current
+      .then(async () => {
+        if (!state) return clearDraft(userId, draftContext);
+        if (!(await saveDraft(userId, draftContext, state))) setStorageUnavailable(true);
+      })
+      .catch(() => setStorageUnavailable(true));
+  }, [draftContext, draftReady, draftExercise, drawings, active, hintLevel, userId, draftVersion]);
+
+  /** The drawing became an answer (or was skipped): the draft is no longer unfinished work. */
+  const dropDraft = () => {
+    if (!draftContext) return;
+    draftChain.current = draftChain.current
+      .then(() => clearDraft(userId, draftContext))
+      .catch(() => undefined);
+  };
+
   const resetFor = (i: number) => {
     setDrawings(exercises[i]?.characters.map(() => []) ?? []);
     setActive(0);
@@ -262,8 +364,17 @@ export function PracticeRunner({
       const body = payloads.current.get(eventId);
       if (!body) return;
       setSaves((s) => ({ ...s, [eventId]: "saving" }));
+      // Write-ahead (D-110): the attempt is on this device before the request, so closing the
+      // tab mid-request can't lose it. The same event id is used for both: the server stores it
+      // once (`clientEventId`), however many times it arrives.
+      const protectedCopy = await writeAhead(userId, {
+        id: eventId,
+        type: "attempt",
+        payload: body,
+      }).catch(() => false);
       try {
         const response = await withRetry(() => learningApi.submitAttempt(body), 2);
+        if (protectedCopy) await settleSent(eventId).catch(() => undefined);
         setSaves((s) => ({ ...s, [eventId]: "saved" }));
         setXpByEvent((x) => ({ ...x, [eventId]: response.xpAwarded }));
         if (response.counted === false) setPreviewEvents((p) => ({ ...p, [eventId]: true }));
@@ -280,9 +391,20 @@ export function PracticeRunner({
           setResults((r) => ({ ...r, [exerciseId]: ev.band }));
         }
       } catch (error) {
-        const queued =
-          isNetworkFailure(error) &&
-          (await enqueue(userId, { id: eventId, type: "attempt", payload: body }));
+        // Offline, server trouble or an expired sign-in: keep it for upload. Other refusals
+        // (invalid, locked) would be refused again, so the copy goes.
+        const keep =
+          isNetworkFailure(error) || (error instanceof ApiRequestError && error.status === 401);
+        let queued = false;
+        if (keep) {
+          queued = protectedCopy
+            ? await queueSent(eventId).catch(() => false)
+            : await enqueue(userId, { id: eventId, type: "attempt", payload: body }).catch(
+                () => false,
+              );
+        } else if (protectedCopy) {
+          await settleSent(eventId).catch(() => undefined);
+        }
         setSaves((s) => ({ ...s, [eventId]: queued ? "queued" : "failed" }));
         if (queued) savedExercises.current.add(exerciseId);
       }
@@ -294,6 +416,7 @@ export function PracticeRunner({
     if (!exercise) return "";
     const eventId = crypto.randomUUID();
     if (mode.kind === "preview") return eventId;
+    dropDraft();
     payloads.current.set(eventId, {
       clientEventId: eventId,
       exerciseId: exercise.id,
@@ -521,7 +644,7 @@ export function PracticeRunner({
     );
   }
 
-  if (!exercise) return null;
+  if (!exercise || !draftReady) return null;
   const firstSkipped = exercises.findIndex((e) => results[e.id] === "SKIPPED");
   const isWriting = exercise.type !== "GUIDED_STROKE";
   const allDrawn = drawings.every((d) => d.length > 0);
@@ -554,8 +677,26 @@ export function PracticeRunner({
       </div>
       {resumedAt.current !== null && resumedAt.current === index && phase === "answer" ? (
         <p role="status" className="text-muted-foreground text-sm font-bold">
-          Continuing where you stopped. Earlier answers are saved on this device.
+          {mode.kind === "lesson" && mode.resumeSessionId
+            ? "Continuing where you stopped."
+            : "Continuing where you stopped. Earlier answers are saved on this device."}
         </p>
+      ) : null}
+      {restoredDraft === exercise.id && phase === "answer" ? (
+        <p role="status" className="text-muted-foreground text-sm font-bold">
+          Your unfinished writing was restored. It isn&apos;t checked until you tap Check.
+        </p>
+      ) : null}
+      {restarted && index === 0 && phase === "answer" ? (
+        <p role="status" className="text-muted-foreground text-sm font-bold">
+          Your earlier practice of this lesson had already ended, so it starts again here.
+        </p>
+      ) : null}
+      {storageUnavailable && isWriting && phase === "answer" ? (
+        <Alert>
+          This browser isn&apos;t saving unfinished writing (storage is blocked or full). Finish
+          this exercise before closing the page.
+        </Alert>
       ) : null}
 
       {finishError ? (
