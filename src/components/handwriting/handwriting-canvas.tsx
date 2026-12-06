@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef } from "react";
 import type { InkPoint, InkStroke } from "@/features/handwriting/types";
 import { GridLines } from "@/components/characters/stroke-order-player";
 import { cn } from "@/lib/utilities/cn";
+import { continueTime } from "@/features/offline/drafts";
 
 const MIN_POINT_DISTANCE = 0.003;
 
@@ -105,7 +106,8 @@ export function HandwritingCanvas({
   }, [redraw]);
 
   const toPoint = (event: PointerEvent | React.PointerEvent, rect: DOMRect): InkPoint => {
-    timeOrigin.current ??= event.timeStamp;
+    // Restored strokes (D-110) keep their times: new points continue after the last one.
+    timeOrigin.current ??= event.timeStamp - continueTime(strokesRef.current);
     return {
       x: Math.min(1.2, Math.max(-0.2, (event.clientX - rect.left) / rect.width)),
       y: Math.min(1.2, Math.max(-0.2, (event.clientY - rect.top) / rect.height)),

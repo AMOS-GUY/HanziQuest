@@ -12,6 +12,7 @@ import {
 import type { PracticePayload } from "@/features/exercises/dto";
 import { flushStopReason, type FlushStop } from "../resume";
 import { applyLessonDownload, applyLessonRemoval, type OfflineCharacter } from "../library";
+import { isAbandonedSend } from "../drafts";
 
 const BATCH = 25;
 
@@ -29,6 +30,68 @@ export async function enqueue(
     tries: 0,
   });
   return true;
+}
+
+/**
+ * Write-ahead for an online attempt (D-110): stores it as "sending" before the request, so a
+ * tab closed mid-request still uploads it later. False when the device can't store it.
+ */
+export async function writeAhead(
+  userId: string,
+  event: Pick<OutboxEvent, "id" | "type" | "payload">,
+): Promise<boolean> {
+  const db = getDb();
+  if (!db) return false;
+  try {
+    await db.outbox.put({
+      ...event,
+      userId,
+      createdAt: new Date().toISOString(),
+      status: "sending",
+      tries: 0,
+    });
+    return true;
+  } catch {
+    // Storage full or blocked: the attempt is still sent, just not protected.
+    return false;
+  }
+}
+
+/** The server confirmed (or refused) the attempt: the write-ahead copy is no longer needed. */
+export async function settleSent(id: string) {
+  await getDb()
+    ?.outbox.where("id")
+    .equals(id)
+    .filter((e) => e.status === "sending")
+    .delete();
+}
+
+/** The request failed in a way worth retrying: the attempt waits for upload. */
+export async function queueSent(id: string) {
+  const db = getDb();
+  if (!db) return false;
+  const row = await db.outbox.get(id);
+  if (!row) return false;
+  if (row.status === "sending") await db.outbox.update(id, { status: "pending" });
+  return true;
+}
+
+/**
+ * Queues attempts left "sending" by a tab that closed or crashed mid-request. With `all`, every
+ * one is queued (sign-out: this tab is the one leaving). Returns how many were queued.
+ */
+export async function recoverAbandoned(userId: string, { all = false } = {}) {
+  const db = getDb();
+  if (!db) return 0;
+  const now = Date.now();
+  const stuck = await db.outbox
+    .where("userId")
+    .equals(userId)
+    .filter((e) => e.status === "sending" && (all || isAbandonedSend(e.createdAt, now)))
+    .toArray();
+  if (stuck.length === 0) return 0;
+  await db.outbox.bulkUpdate(stuck.map((e) => ({ key: e.id, changes: { status: "pending" } })));
+  return stuck.length;
 }
 
 export interface FlushResult {
@@ -79,6 +142,7 @@ async function flushOnce(userId: string): Promise<FlushResult> {
   const db = getDb();
   const result: FlushResult = { sent: 0, rejected: 0, interrupted: false };
   if (!db) return result;
+  await recoverAbandoned(userId);
   const deviceId = await getDeviceId();
   // Shrinks when the server says a batch is too large (413); a single oversized event is
   // marked rejected so it can't block the queue.
@@ -197,10 +261,12 @@ export async function downloadLesson(userId: string, lessonId: string): Promise<
 export async function removeLesson(lessonId: string) {
   const db = getDb();
   if (!db) return;
-  await db.transaction("rw", [db.packages, db.runs, db.library], async () => {
+  await db.transaction("rw", [db.packages, db.runs, db.library, db.drafts], async () => {
     const pkg = await db.packages.get(lessonId);
     await db.packages.delete(lessonId);
     await db.runs.filter((r) => r.kind === "lesson" && r.refId === lessonId).delete();
+    // The unfinished drawing of the offline run goes with it (D-110).
+    await db.drafts.filter((d) => d.context === `offline-lesson:${lessonId}`).delete();
     if (pkg) {
       const existing = await db.library.where("userId").equals(pkg.userId).toArray();
       const change = applyLessonRemoval(existing, lessonId);
@@ -268,12 +334,17 @@ export async function downloadReviewPack(userId: string): Promise<ReviewPack> {
 export async function removeReviewPack(userId: string) {
   const db = getDb();
   if (!db) return;
-  await db.transaction("rw", db.reviewPacks, db.runs, async () => {
+  await db.transaction("rw", db.reviewPacks, db.runs, db.drafts, async () => {
     await db.reviewPacks.delete(userId);
     await db.runs
       .where("userId")
       .equals(userId)
       .filter((r) => r.kind === "review")
+      .delete();
+    await db.drafts
+      .where("userId")
+      .equals(userId)
+      .filter((d) => d.context.startsWith("review:"))
       .delete();
   });
 }
