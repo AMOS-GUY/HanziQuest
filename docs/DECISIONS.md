@@ -21,6 +21,35 @@ persistent storage.
   lessons the learner can see. New review rounds, practice checks, pronunciation and the library
   stay online-only, and the offline page says so.
 
+## 2026-12-07 — Owner decisions and the component model
+
+**D-107 · Owner decisions (2026-12-07).**
+
+- **Historical e2e accounts: dry run only.** `npm run test-accounts` may be run to inspect them.
+  It must not be run with `--apply`. Existing accounts are kept, including pilot records, the
+  collaborator's account and staff-role accounts. Browser tests still delete only the accounts
+  they create (D-103). The dry run on 2026-12-07 matched 1,440 accounts, 379 of them with staff
+  roles. Nothing was deleted.
+- **Recharts is approved** as a dependency for future admin analytics. It is used only where an
+  admin chart is actually built, not added on its own.
+- **Character components: the data model is approved** (D-106). The full radicals learning
+  feature is not part of this approval.
+
+**D-106 · Character components are a separate, source-gated model.**
+The new tables are `Component`, `CharacterDecomposition` (one per character and script form) and
+`DecompositionComponent` (ordered, with an optional role). A component that is also a character
+links to that `Character` row. Every write must cite a registered source that provides
+`components`. None is registered, so the tables stay empty. See `docs/CHARACTER_COMPONENTS.md`.
+
+- **Why:** components are shared (one row, many characters) and ordered, and the same component
+  can repeat. Simplified and traditional forms can be built differently. Deeper levels come from
+  the component's own character, so no tree is duplicated. Gating writes on the source register
+  makes guessed decompositions impossible rather than merely discouraged.
+- **Consequences:** the migration is additive (new tables, enums, indexes and CHECKs only).
+  Cycles are refused under an advisory lock. Reviewed rows are never overwritten. Before any
+  learner UI, component rows must join the review fingerprint (v3). `Character.radical` stays as
+  it is and isn't linked.
+
 ## 2026-12-06 — Curriculum quality
 
 **D-105 · A recall prompt that two words would answer shows the other field too.**
