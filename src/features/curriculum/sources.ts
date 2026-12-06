@@ -25,6 +25,8 @@ export const SOURCE_PROVIDES = [
   "exercises",
   "strokes",
   "audio",
+  // Character decompositions and components (D-106). No registered source provides it yet.
+  "components",
 ] as const;
 export type SourceProvides = (typeof SOURCE_PROVIDES)[number];
 

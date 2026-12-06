@@ -479,6 +479,9 @@ model Character {
   reviewSchedules ReviewSchedule[]
   assessmentItems AssessmentResult[]
   samples         HandwritingSample[]
+  /// Character-component model (D-106). Empty until a reviewed source is imported.
+  decompositions  CharacterDecomposition[]
+  asComponent     Component?
 }
 
 /// Reference stroke geometry (from hanzi-writer-data / Make Me a Hanzi).
@@ -1481,4 +1484,113 @@ model PracticeCheck {
 
   @@index([userId, submittedAt])
   @@index([userId, createdAt])
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Character components (D-106). Data model only: no learner UI, no import. Rows may only come
+// from a registered source that provides "components" (content/sources.json). Never guessed.
+// See docs/CHARACTER_COMPONENTS.md.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/// Script form a decomposition describes. Simplified and traditional forms can differ
+/// (e.g. 们 / 們), so each has its own decomposition of the same Character row.
+enum DecompositionScript {
+  SIMPLIFIED
+  TRADITIONAL
+}
+
+/// First-level layout of a decomposition, after the Unicode Ideographic Description
+/// Characters (⿰ ⿱ ⿲ ⿳ ⿴ ⿵ ⿶ ⿷ ⿸ ⿹ ⿺ ⿻). ATOMIC: not decomposed further.
+enum CharacterStructure {
+  ATOMIC
+  LEFT_RIGHT
+  TOP_BOTTOM
+  LEFT_MIDDLE_RIGHT
+  TOP_MIDDLE_BOTTOM
+  FULL_SURROUND
+  SURROUND_FROM_ABOVE
+  SURROUND_FROM_BELOW
+  SURROUND_FROM_LEFT
+  SURROUND_FROM_UPPER_LEFT
+  SURROUND_FROM_UPPER_RIGHT
+  SURROUND_FROM_LOWER_LEFT
+  OVERLAID
+}
+
+/// What a component contributes, when a reviewed source says so. UNSPECIFIED is the default:
+/// no role is ever inferred.
+enum ComponentRole {
+  UNSPECIFIED
+  SEMANTIC
+  PHONETIC
+  FORM
+}
+
+/// A reusable building block of characters (a radical, a side form such as 氵, or any
+/// component). Shared by every character that contains it.
+model Component {
+  id            String             @id @default(cuid())
+  /// The written form, NFC. Unique: one row per form.
+  form          String             @unique
+  /// Neutral descriptive label from the source (e.g. "water, side form"). Optional.
+  name          String?
+  /// Set when this form is also a standalone character, so it is never duplicated.
+  characterId   String?            @unique
+  /// Kangxi radical number (1-214) when the source says the form is that radical.
+  kangxiRadical Int?
+  strokeCount   Int?
+  sourceRefs    String[]           @default([])
+  verification  VerificationStatus @default(PROVISIONAL)
+  reviewerRole  String?
+  reviewedAt    DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  character Character?               @relation(fields: [characterId], references: [id], onDelete: SetNull)
+  usedIn    DecompositionComponent[]
+  radicalOf CharacterDecomposition[]
+
+  @@index([kangxiRadical])
+}
+
+/// How one script form of a character is built: its first-level layout, its ordered
+/// components and (optionally) its dictionary radical. Deeper levels come from the
+/// components' own characters.
+model CharacterDecomposition {
+  id           String              @id @default(cuid())
+  characterId  String
+  script       DecompositionScript @default(SIMPLIFIED)
+  structure    CharacterStructure
+  /// The dictionary radical, when the source gives one. Need not be a first-level component.
+  radicalId    String?
+  sourceRefs   String[]            @default([])
+  verification VerificationStatus  @default(PROVISIONAL)
+  reviewerRole String?
+  reviewedAt   DateTime?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  character  Character                @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  radical    Component?               @relation(fields: [radicalId], references: [id], onDelete: Restrict)
+  components DecompositionComponent[]
+
+  @@unique([characterId, script])
+  @@index([radicalId])
+}
+
+/// One component in a decomposition, at a position (0-based, in reading order of the
+/// layout). The same component may appear at several positions (林 = 木 木).
+model DecompositionComponent {
+  id              String        @id @default(cuid())
+  decompositionId String
+  componentId     String
+  position        Int
+  role            ComponentRole @default(UNSPECIFIED)
+
+  decomposition CharacterDecomposition @relation(fields: [decompositionId], references: [id], onDelete: Cascade)
+  component     Component              @relation(fields: [componentId], references: [id], onDelete: Restrict)
+
+  @@unique([decompositionId, position])
+  // Component lookup: which characters contain this component.
+  @@index([componentId])
 }

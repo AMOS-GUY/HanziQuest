@@ -325,6 +325,13 @@ Target public beta: **2026-12-08**.
 - [x] E2E (`offline-review.spec.ts`, desktop): download, go offline, write the round, reconnect, the characters are no longer due; passed 3/3 repeated runs
 - [ ] Not offline yet: starting a new review round, practice checks, pronunciation, the character library. Rounds are fixed at download time; characters that become due later need a fresh download online
 
+### Character-component data model (2026-12-07, D-106)
+
+- [x] Additive tables `Component`, `CharacterDecomposition` (per script form) and `DecompositionComponent` (ordered, optional role), with CHECK constraints and indexes for component lookup
+- [x] Service with validation (`features/curriculum/components.ts`): source-gated writes, layout component counts, no self-containment or cycles, reviewed rows never overwritten, audit entries
+- [x] Unit (9) and integration (7) tests, including a migration-is-additive check
+- [ ] No data: needs a reviewed, licensed source registered with `provides: ["components"]` (owner). No admin editor, import or learner UI yet (`docs/CHARACTER_COMPONENTS.md`)
+
 ## Session log
 
 ### 2026-11-10 — Session 1 (M0 + M1)
