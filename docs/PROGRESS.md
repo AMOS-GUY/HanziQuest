@@ -359,6 +359,15 @@ Target public beta: **2026-12-08**.
 - [x] Tests: unit (10), integration (6), e2e `handwriting-drafts.spec.ts` (6: reload and browser restart, lost response, server error, offline, sign-out and account switch, cleared and unavailable storage)
 - [ ] Guided tracing restarts its character after a reload; online review, weak and single-character practice keep no drafts; two tabs share one draft
 
+### Curriculum validation (2026-12-07, D-111)
+
+- [x] Audit of the published starter (file and database agree): 6 units, 16 lessons, 81 words, 102 characters, 366 exercises; no duplicates or broken links; no traditional forms, radicals, examples or edition tags (docs/CURRICULUM.md)
+- [x] Strict format: unknown fields, duplicate keys and syntax errors reported with path or line and column
+- [x] Pinyin form, framework levels, edition-tag levels, traditional-form consistency, radicals, NFC and example checks; decomposition fields refused
+- [x] The importer re-validates and writes nothing when content is invalid (`ContentValidationError`); CLI, report and Admin → Import validate the file's text
+- [x] Tests: unit (29), integration (5)
+- [ ] Missing traditional forms, radicals, examples and edition tags need a registered, licensed source and a reviewer (owner)
+
 ## Session log
 
 ### 2026-11-10 — Session 1 (M0 + M1)

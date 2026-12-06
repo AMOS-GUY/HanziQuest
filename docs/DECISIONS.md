@@ -2,6 +2,39 @@
 
 Newest first. Each entry: decision, why, consequences.
 
+## 2026-12-07 — Curriculum validation
+
+**D-111 · Content files are validated strictly, from their text, and the importer refuses
+anything that fails.** Every object in the content format is strict: an unknown or misspelt
+field is an error with its path (the top level may keep a `$comment`). Validation reads the
+file's text first. A syntax error reports its line and column, and a key defined twice in one
+object is an error, because `JSON.parse` would silently keep only the last definition. New
+rules, each naming the record and field:
+
+- pinyin form: text that isn't pinyin and two tone marks in one syllable are errors; a tone mark
+  off the vowel the standard rule picks is a warning (`pinyin-check.ts`);
+- levels: a level the framework doesn't have (HSK 2.0 above 6) is an error; an edition tag for
+  another level than the file's is a "needs review" warning;
+- traditional forms: a word's traditional form must agree with each character's recorded one
+  (error); a form for a character with none recorded is a "needs review" warning;
+- radicals must be one Han character or radical form; decomposition fields are refused (they come
+  only from a registered components source, D-106);
+- compatibility code points (not NFC) are errors; an example without its word is a warning, and
+  tone numbers in its pinyin are an error.
+
+The CLI, the quality report and Admin → Import use `validateCurriculumText`. The importer runs
+the same content checks again and throws `ContentValidationError` before writing anything, so
+no caller can skip validation.
+
+- **Why:** a typo in an optional field was silently dropped, a character defined twice lost one
+  definition without notice, and the importer trusted its callers to have validated.
+- **Consequences:**
+  - Validation never changes content; warnings go to a reviewer.
+  - The starter file passes unchanged (3 existing warnings).
+  - Content audit (2026-12-07): the starter has no traditional forms, radicals, examples or
+    edition tags. They need a registered, licensed source and a reviewer, so they are reported
+    as missing, not filled in (docs/CURRICULUM.md).
+
 ## 2026-12-07 — Handwriting persistence
 
 **D-110 · Unfinished writing is kept on the device; every online attempt is written ahead to the

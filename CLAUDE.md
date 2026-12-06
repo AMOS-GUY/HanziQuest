@@ -158,6 +158,11 @@ npm run content:validate
 - Offline runs (D-108): Dexie version 3 `runs` keeps the place of a downloaded lesson or round
   (`features/offline/resume.ts`, `client/runs.ts`). It's device feedback only; the lesson
   completion must keep naming the attempt ids from before a reload (`mergeAttemptIds`).
+- Curriculum validation (D-111): `validateCurriculumText` (strict objects, duplicate keys,
+  pinyin form, levels, traditional forms). The importer re-validates and throws
+  `ContentValidationError` before writing. Validation never repairs content: report it and
+  leave the fix to a reviewer. Decomposition fields are refused; components come only via
+  `features/curriculum/components.ts`.
 - Unfinished writing (D-110): Dexie version 5 `drafts`, rules in `features/offline/drafts.ts`.
   A draft is never an answer: never grade, queue or sync from it. Online attempts are written
   ahead to the outbox as `sending` (`writeAhead`/`settleSent`/`queueSent` in `client/sync.ts`);
