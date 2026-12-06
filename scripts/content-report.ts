@@ -10,7 +10,7 @@ import path from "node:path";
 import { loadStrokeData } from "../src/features/curriculum/stroke-data";
 import {
   CONTENT_LIMITS,
-  validateCurriculumContent,
+  validateCurriculumText,
 } from "../src/features/curriculum/validate-content";
 import { contentQualityReport } from "../src/features/curriculum/quality";
 import { sourceRegister } from "../src/features/curriculum/sources";
@@ -22,8 +22,11 @@ async function main() {
   const out = outIndex >= 0 ? args[outIndex + 1] : undefined;
   const file =
     args.find((a, i) => !a.startsWith("--") && i !== outIndex + 1) ?? "content/hsk1-starter.json";
-  const raw = JSON.parse(fs.readFileSync(path.resolve(file), "utf8"));
-  const result = validateCurriculumContent(raw, loadStrokeData, sourceRegister());
+  const result = validateCurriculumText(
+    fs.readFileSync(path.resolve(file), "utf8"),
+    loadStrokeData,
+    sourceRegister(),
+  );
   const lines: string[] = [];
   const push = (...l: string[]) => lines.push(...l);
 
@@ -36,6 +39,7 @@ async function main() {
   if (result.content) {
     const c = result.content;
     const lessons = c.units.flatMap((u) => u.lessons);
+    const allWords = lessons.flatMap((l) => l.words);
     const newPerLesson: number[] = [];
     const seen = new Set<string>();
     for (const lesson of lessons) {
@@ -56,7 +60,10 @@ async function main() {
       `| Words | ${result.stats.words} |`,
       `| Characters | ${result.stats.characters} (${withStrokes} with stroke data) |`,
       `| New characters per lesson | min ${Math.min(...newPerLesson)}, max ${Math.max(...newPerLesson)}, suggested at most ${CONTENT_LIMITS.newCharactersPerLesson} |`,
-      `| Words with an example sentence | 0 (the file format has no example field yet) |`,
+      `| Words with an example sentence | ${allWords.filter((w) => w.example).length} of ${allWords.length} |`,
+      `| Words with a traditional form | ${allWords.filter((w) => w.traditional).length} of ${allWords.length} |`,
+      `| Characters with a traditional form | ${Object.values(c.characters).filter((d) => d.traditional).length} of ${result.stats.characters} |`,
+      `| Characters with a radical | ${Object.values(c.characters).filter((d) => d.radical).length} of ${result.stats.characters} |`,
       "",
     );
   }

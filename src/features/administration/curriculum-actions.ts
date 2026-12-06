@@ -10,7 +10,10 @@ import { getRequestInfo } from "@/lib/security/request-info";
 import type { Permission } from "@/lib/permissions/permissions";
 import { recordAudit } from "@/lib/audit";
 import { loadStrokeData } from "@/features/curriculum/stroke-data";
-import { validateCurriculumContent } from "@/features/curriculum/validate-content";
+import {
+  validateCurriculumContent,
+  validateCurriculumText,
+} from "@/features/curriculum/validate-content";
 import { sourceRegister } from "@/features/curriculum/sources";
 import { confusableDiagnostics } from "@/features/curriculum/confusable-diagnostics";
 import { formatImportPreview, previewCurriculumImport } from "@/features/curriculum/import-preview";
@@ -206,13 +209,10 @@ function parseImport(formData: FormData) {
   if (typeof raw !== "string" || raw.trim() === "")
     return { error: "Paste or choose a content JSON file." } as const;
   if (raw.length > MAX_IMPORT_BYTES) return { error: "The file is larger than 2 MB." } as const;
-  let json: unknown;
-  try {
-    json = JSON.parse(raw);
-  } catch {
-    return { error: "This is not valid JSON." } as const;
-  }
-  const result = validateCurriculumContent(json, loadStrokeData, sourceRegister());
+  // D-111: syntax errors (with line and column) and keys defined twice come back as issues.
+  const result = validateCurriculumText(raw, loadStrokeData, sourceRegister());
+  const syntax = result.content ? undefined : result.issues.find((i) => i.path === "file");
+  if (syntax) return { error: `This is not valid JSON. ${syntax.message}` } as const;
   return { result } as const;
 }
 

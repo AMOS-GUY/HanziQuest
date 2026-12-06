@@ -26,16 +26,67 @@
 pinyin reading, tone mark and gloss, in Admin → Review. Content files can't declare a review
 status: they must say `PROVISIONAL` (D-074).
 
+### Audit of the starter content (2026-12-07)
+
+Checked against the file and the local database (`npm run content:report`):
+
+| Field                                  | Populated                                              |
+| -------------------------------------- | ------------------------------------------------------ |
+| Pinyin, meaning (characters and words) | 102 / 102 characters, 81 / 81 words                    |
+| Alternative readings                   | 3 characters                                           |
+| Part of speech                         | 81 / 81 words                                          |
+| Stroke data                            | 102 / 102 characters                                   |
+| Traditional forms                      | **0** (characters and words)                           |
+| Radicals                               | **0**                                                  |
+| Example sentences                      | **0**                                                  |
+| Edition (HSK level) tags               | **0**: no approved official list is registered (D-060) |
+| Verification                           | all PROVISIONAL                                        |
+
+The database matches the file: 16 published lessons, 81 words, 102 characters, 366 exercises.
+There are no duplicate words, no broken word→character links, and no lesson word whose
+characters are missing from its lesson. Every character is introduced exactly once. Traditional
+forms, radicals and examples are missing data, not errors: they need a licensed, registered
+source and a reviewer, never guessing. The offline library and character pages say
+"No traditional form recorded".
+
 ## Content file format
 
-The schema is in `src/features/curriculum/content-schema.ts`:
+The schema is in `src/features/curriculum/content-schema.ts`. Every object is strict: an
+unknown or misspelt field is an error, never silently dropped (D-111). The top level may have
+a `$comment` for editors.
 
-- `curriculum`: slug, name, framework (`HSK_2_0` | `HSK_3_0` | `CUSTOM`), version, source,
-  licenseStatus, verification (must be `PROVISIONAL`; anything else is rejected, D-074).
-- `level`: level number and name.
-- `characters`: a map from each character to `{ pinyin, meaning, alternatives? }`. Every
-  character used by any word must be defined here.
-- `units[].lessons[].words[]`: `{ simplified, pinyin, meaning, partOfSpeech?, source? }`.
+| Path                                                                                         | Required                                           | Notes                                                                                        |
+| -------------------------------------------------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `curriculum.slug`, `name`, `framework`, `version`, `source`, `licenseStatus`, `verification` | yes                                                | `framework`: `HSK_2_0`, `HSK_3_0` or `CUSTOM`. `verification` must be `PROVISIONAL` (D-074). |
+| `curriculum.description`, `curriculum.sourceRefs`                                            | `sourceRefs` yes, when validated with the register | Ids from `content/sources.json`.                                                             |
+| `level.level`, `level.name`                                                                  | yes                                                | HSK 2.0 has levels 1–6, HSK 3.0 and `CUSTOM` 1–9.                                            |
+| `characters.<hanzi>.pinyin`, `.meaning`                                                      | yes                                                | One syllable with tone marks. The key is one character, in NFC.                              |
+| `characters.<hanzi>.alternatives`                                                            | no                                                 | Other readings, one syllable each.                                                           |
+| `characters.<hanzi>.traditional`                                                             | no                                                 | One character; leave it out when it equals the simplified form.                              |
+| `characters.<hanzi>.radical`                                                                 | no                                                 | One Han character or a Kangxi/CJK radical form.                                              |
+| `characters.<hanzi>.sourceRefs`, `.editions`                                                 | no                                                 | Edition tags need an approved `OFFICIAL_LIST` source.                                        |
+| `units[].slug`, `title`, `lessons`                                                           | yes                                                | Slugs: lowercase letters, digits, hyphens; unique in the file.                               |
+| `units[].lessons[].slug`, `title`, `words`                                                   | yes                                                | Lesson slugs are unique within their unit.                                                   |
+| `…words[].simplified`, `pinyin`, `meaning`                                                   | yes                                                | One pinyin syllable per character.                                                           |
+| `…words[].traditional`, `partOfSpeech`, `source`, `sourceRefs`, `editions`, `example`        | no                                                 | `traditional` must agree with each character's own entry.                                    |
+| `…words[].example.zh`, `pinyin`, `en`, `sourceRef`, `verification`                           | all, if `example` is given                         | `verification` must be `PROVISIONAL`.                                                        |
+
+Characters carry no decompositions or components. Those come only from a registered
+components source through `features/curriculum/components.ts` (D-106), and the validator refuses
+`components`, `decomposition`, `decompositions` and `parts` fields.
+
+### Adding lessons and vocabulary
+
+1. Add words to a lesson in the content file. Define every new character in `characters`, with
+   its reading and gloss from a registered source. Never fill in readings, glosses, traditional
+   forms or examples from memory or an unregistered dataset.
+2. Cite the source ids (`sourceRefs`). Leave everything `PROVISIONAL`.
+3. Run `npm run content:validate -- <file>` until it reports no errors. Read every warning:
+   warnings marked "needs review" go to a reviewer, not to a quick fix.
+4. Run `npm run content:preview -- <file>` to see what would change in the database.
+5. Import as drafts (`npm run content:import -- <file> --draft`, or Admin → Import), preview the
+   lessons as a learner, then publish.
+6. Ask a content reviewer to review it in Admin → Review (see the review workflow below).
 
 ## Review workflow (M14-b)
 
@@ -81,22 +132,42 @@ unreviewed or unsourced. See docs/CURRICULUM_PROVENANCE_PLAN.md and D-060.
 
 ## Validation (`npm run content:validate [file]`)
 
-Errors (import is refused):
+`validateCurriculumText` (file text) and `validateCurriculumContent` (parsed value) in
+`src/features/curriculum/validate-content.ts`. Every issue gives the path of the record and
+field, for example `units.0.lessons.2.words.1.pinyin`. Validation never changes the content.
+The CLI, the report and Admin → Import validate the file's text; the importer validates again
+and refuses content with errors (`ContentValidationError`), so no caller can skip it (D-111).
 
-- schema violations
-- pinyin with tone numbers instead of tone marks
-- non-Chinese text in Hanzi fields
-- duplicate unit or lesson slugs
-- duplicate words
-- words using undefined characters
-- pinyin syllable count not matching the character count
+**Errors (nothing is imported):**
 
-Warnings: characters defined but unused; characters without stroke data (their writing
-exercises are skipped).
+| Check                                                                               | Example path                           |
+| ----------------------------------------------------------------------------------- | -------------------------------------- |
+| Not valid JSON, with line and column                                                | `file`                                 |
+| A key defined twice in one object (JSON would keep only the last)                   | `characters.好`                        |
+| Missing required field, wrong type, unknown or misspelt field                       | `units.0.lessons.0.words.1.tradtional` |
+| Decomposition fields on a character                                                 | `characters.好.components`             |
+| Pinyin with tone numbers, text that isn't pinyin, two tone marks in one syllable    | `…words.0.pinyin`                      |
+| Word pinyin syllables ≠ characters; a character reading that isn't one syllable     | `characters.好.alternatives.0`         |
+| Non-Chinese text in Hanzi fields; compatibility code points (not NFC)               | `characters.豈`                        |
+| Duplicate unit slug, lesson slug in a unit, or word (simplified + pinyin)           | `units.1.slug`                         |
+| A word using a character not defined in `characters`                                | `units.0.lessons.0.words.2`            |
+| A level the framework doesn't have (HSK 2.0 above 6)                                | `level.level`                          |
+| A word's traditional form with another length, or disagreeing with its character's  | `…words.1.traditional`                 |
+| A traditional form or radical that isn't a single character                         | `characters.你.radical`                |
+| An example whose pinyin uses tone numbers                                           | `…words.0.example.pinyin`              |
+| A status other than PROVISIONAL; sources missing or not approved for what they back | `curriculum.verification`              |
 
-More checks were added in M7: readings and tones per syllable, licence and verification
-consistency, duplicate glosses, lesson size, and traditional forms. See
-`docs/M7_CURRICULUM_AND_LEARNING.md`.
+**Warnings (for a reviewer; never fixed automatically):**
+
+- a tone mark not on the vowel the standard rule puts it on;
+- a word reading that differs from its characters' recorded readings;
+- a traditional form for a character with none recorded ("needs review"), or one equal to the
+  simplified form;
+- an edition tag for another level than the file's ("needs review");
+- an example that doesn't contain its word;
+- two characters with the same gloss;
+- a character no word uses, or without stroke data (its writing exercises are skipped);
+- lesson size above the suggested limits; licence status UNKNOWN.
 
 ## Preview, coverage and quality report (M7)
 
@@ -109,7 +180,8 @@ consistency, duplicate glosses, lesson size, and traditional forms. See
 
 ## Import (`npm run content:import [file] [--draft]`)
 
-`src/features/curriculum/import-content.ts` runs as a single transaction and is idempotent:
+`src/features/curriculum/import-content.ts` validates again (D-111), then runs as a single
+transaction and is idempotent:
 
 - Upserts on stable keys: curriculum slug, level number, unit/lesson slugs, `hanzi`,
   `simplified` + `pinyin`, exercise `key`.
