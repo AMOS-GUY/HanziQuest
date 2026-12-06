@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useLiveQuery } from "dexie-react-hooks";
-import { CloudOff, PenLine, RefreshCcw, Trash2 } from "lucide-react";
+import { BookOpen, CloudOff, PenLine, RefreshCcw, Trash2 } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardTitle } from "@/components/ui/card";
@@ -28,13 +28,14 @@ export function OfflineHome() {
   }, []);
   const data = useLiveQuery(async () => {
     const db = getDb();
-    if (!db || !userId) return { packages: [], review: null, runs: [] };
-    const [packages, review, runs] = await Promise.all([
+    if (!db || !userId) return { packages: [], review: null, runs: [], characters: 0 };
+    const [packages, review, runs, characters] = await Promise.all([
       db.packages.where("userId").equals(userId).toArray(),
       db.reviewPacks.get(userId),
       db.runs.where("userId").equals(userId).toArray(),
+      db.library.where("userId").equals(userId).count(),
     ]);
-    return { packages, review: review ?? null, runs };
+    return { packages, review: review ?? null, runs, characters };
   }, [userId]);
 
   // When online, ask which downloads are outdated or withdrawn. Offline, nothing is claimed.
@@ -196,6 +197,25 @@ export function OfflineHome() {
           </p>
         ) : null}
       </section>
+
+      {userId && data && data.packages.length > 0 ? (
+        <section aria-labelledby="offline-characters">
+          <h2 id="offline-characters" className="mb-3 text-lg font-extrabold">
+            Characters
+          </h2>
+          <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
+            <p className="text-sm">
+              {data.characters} character{data.characters === 1 ? "" : "s"} from your downloaded
+              lessons. Search and look them up without a connection.
+            </p>
+            <Button asChild size="sm" variant="secondary">
+              <Link href="/offline/characters">
+                <BookOpen aria-hidden /> Characters
+              </Link>
+            </Button>
+          </Card>
+        </section>
+      ) : null}
 
       {userId ? (
         <section aria-labelledby="storage" className="flex flex-col gap-2">

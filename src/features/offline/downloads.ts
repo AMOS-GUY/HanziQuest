@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { LEARNER_VISIBLE_LESSON } from "@/features/curriculum/visibility";
+import type { OfflineCharacter } from "./library";
 
 /**
  * Records that a learner's device downloaded a lesson for offline practice. The caller (the
@@ -55,4 +56,58 @@ export async function lessonVersions(
   });
   const byId = new Map(rows.map((r) => [r.id, r.contentVersion]));
   return ids.map((lessonId) => ({ lessonId, contentVersion: byId.get(lessonId) ?? null }));
+}
+
+/**
+ * The library part of a lesson download (D-109): the lesson's characters from their existing
+ * records, each with the lesson's words that use it. The caller has checked the lesson is visible
+ * and not locked. Nothing is derived: a missing traditional form stays null.
+ */
+export async function lessonLibrary(
+  prisma: PrismaClient,
+  lessonId: string,
+): Promise<OfflineCharacter[]> {
+  const lesson = await prisma.lesson.findUnique({
+    where: { id: lessonId },
+    select: {
+      characters: {
+        orderBy: { position: "asc" },
+        select: {
+          character: {
+            select: {
+              hanzi: true,
+              traditional: true,
+              pinyin: true,
+              pinyinAlternatives: true,
+              meaning: true,
+              strokeCount: true,
+              hasStrokeData: true,
+              verification: true,
+            },
+          },
+        },
+      },
+      vocabulary: {
+        orderBy: { position: "asc" },
+        select: {
+          vocabulary: {
+            select: {
+              simplified: true,
+              pinyin: true,
+              meaning: true,
+              characters: { select: { character: { select: { hanzi: true } } } },
+            },
+          },
+        },
+      },
+    },
+  });
+  if (!lesson) return [];
+  const words = lesson.vocabulary.map((v) => v.vocabulary);
+  return lesson.characters.map(({ character: c }) => ({
+    ...c,
+    words: words
+      .filter((w) => w.characters.some((x) => x.character.hanzi === c.hanzi))
+      .map(({ simplified, pinyin, meaning }) => ({ simplified, pinyin, meaning })),
+  }));
 }

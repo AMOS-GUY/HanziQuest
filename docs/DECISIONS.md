@@ -2,6 +2,28 @@
 
 Newest first. Each entry: decision, why, consequences.
 
+## 2026-12-07 — Offline character library
+
+**D-109 · Downloaded lessons carry their characters; the device keeps one library entry per
+character.** A lesson download now also returns the lesson's characters from their existing
+`Character` records, plus the lesson's words that use each one (`lessonLibrary`). The device
+stores one entry per account and character (Dexie version 4 `library`), recording which
+downloaded lessons need it. Removing a lesson drops it from each entry, and an entry goes only
+when no downloaded lesson needs it. A fresh download replaces that lesson's part. Stroke order is
+read from the downloaded packages, which already hold it, so it isn't copied. `/offline/characters`
+searches by character (simplified or traditional), pinyin (tones optional) or meaning, and shows
+a character's facts, stroke order and words.
+
+- **Why:** learners asked to look characters up without a connection. Reusing the records the
+  server already has keeps one source of truth. Nothing is derived on the device.
+- **Consequences:** a download grows by about 0.4–1 KB per lesson. Packages from before this
+  change have no characters until downloaded again; the lesson page offers "Update offline
+  copy". Only characters of downloaded lessons are offline. Pronunciation, writing history and
+  words of other lessons still need a connection, and the page says so. Outdated or withdrawn
+  lessons are marked when online. The library is cleared on sign-out and on account switch like
+  other downloads. Service worker `hq-sw-3` precaches the page. The level's candidate set (about
+  105 KB) is still stored in every package; sharing it per level is the next size win.
+
 ## 2026-12-07 — Offline learning reliability
 
 **D-108 · An offline run remembers its place; the offline page says exactly what works offline.**

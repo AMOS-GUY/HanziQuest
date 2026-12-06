@@ -11,24 +11,25 @@ Everything else needs a connection (see "What works offline" below).
 | A downloaded review round (D-104)                              | Yes     | The session was started online, so D-085 can bound its times.                                   |
 | Continuing a lesson or round after a reload or browser restart | Yes     | The device saves the run's place (`runs`, D-108).                                               |
 | Removing downloads, seeing storage use, sync status            | Yes     | Local only.                                                                                     |
+| Searching and looking up characters of downloaded lessons      | Yes     | `/offline/characters` reads the device's library (D-109).                                       |
 | Starting a new review round                                    | No      | The server chooses what is due and starts the session; a device-made session would break D-085. |
 | Practice checks                                                | No      | The server chooses and marks the questions (D-097); answers never reach the device first.       |
-| Pronunciation, character library, word lists                   | No      | These pages aren't cached (signed-in HTML is never cached on shared devices).                   |
+| Pronunciation, the full character library, word lists          | No      | These pages aren't cached (signed-in HTML is never cached on shared devices).                   |
 | XP, mastery, schedules, lesson unlocks                         | No      | They change only when the server processes synced attempts.                                     |
 
 The offline page shows this list, so it never claims more than this.
 
 ## Pieces
 
-| Piece                  | Where                                                | Role                                                                                                                                                                                                                                                    |
-| ---------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Service worker         | `public/sw.js`                                       | Precaches `/offline`, `/offline/practice` and the build assets they reference. Hashed assets are cache-first. Navigations are network-first, falling back to `/offline`. Never caches `/api/*` or signed-in HTML.                                       |
-| Local database (Dexie) | `src/features/offline/client/db.ts`                  | IndexedDB `hanziquest` (version 3): `packages` (downloaded lessons), `reviewPacks` (one review round per account), `runs` (the place in a run in progress), `outbox` (queued events), `meta` (device id, active account, last sync and why it stopped). |
-| Version check          | `POST /api/lessons/versions`                         | When online, the offline page asks which downloads changed or were withdrawn (visible lessons only; others are null).                                                                                                                                   |
-| Lesson download        | `POST /api/lessons/:id/download`                     | Returns the practice payload for an unlocked lesson and records the device's content version.                                                                                                                                                           |
-| Outbox and sync client | `src/features/offline/client/sync.ts`                | Uploads queued events in order, in batches (25, shrinking on 413). Runs on app start, on reconnect, and every 60 s while anything is waiting.                                                                                                           |
-| Sync API               | `POST /api/sync`, `features/offline/sync-service.ts` | Applies events idempotently (event id = attempt `clientEventId`), with the same validation and server-side evaluation as online submissions.                                                                                                            |
-| Account isolation      | `src/features/offline/client/account.ts`             | See below.                                                                                                                                                                                                                                              |
+| Piece                  | Where                                                | Role                                                                                                                                                                                                                                                                                                                           |
+| ---------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Service worker         | `public/sw.js`                                       | Precaches `/offline`, `/offline/practice` and the build assets they reference. Hashed assets are cache-first. Navigations are network-first, falling back to `/offline`. Never caches `/api/*` or signed-in HTML.                                                                                                              |
+| Local database (Dexie) | `src/features/offline/client/db.ts`                  | IndexedDB `hanziquest` (version 4): `packages` (downloaded lessons), `reviewPacks` (one review round per account), `runs` (the place in a run in progress), `library` (one entry per account and character of downloaded lessons), `outbox` (queued events), `meta` (device id, active account, last sync and why it stopped). |
+| Version check          | `POST /api/lessons/versions`                         | When online, the offline page asks which downloads changed or were withdrawn (visible lessons only; others are null).                                                                                                                                                                                                          |
+| Lesson download        | `POST /api/lessons/:id/download`                     | Returns the practice payload and the lesson's characters (library, D-109) for an unlocked lesson and records the device's content version.                                                                                                                                                                                     |
+| Outbox and sync client | `src/features/offline/client/sync.ts`                | Uploads queued events in order, in batches (25, shrinking on 413). Runs on app start, on reconnect, and every 60 s while anything is waiting.                                                                                                                                                                                  |
+| Sync API               | `POST /api/sync`, `features/offline/sync-service.ts` | Applies events idempotently (event id = attempt `clientEventId`), with the same validation and server-side evaluation as online submissions.                                                                                                                                                                                   |
+| Account isolation      | `src/features/offline/client/account.ts`             | See below.                                                                                                                                                                                                                                                                                                                     |
 
 ## Flow
 
@@ -77,6 +78,36 @@ The offline page shows this list, so it never claims more than this.
 These scenarios run in a real browser in `tests/e2e/offline-accounts.spec.ts`: sign-out
 clearing, account switching, a blocked sync endpoint and resumption after the owner returns,
 with XP counted once.
+
+## Character library (D-109)
+
+`/offline/characters` lists the characters of the lessons downloaded on this device, for the
+active account only. Search covers the simplified or traditional character, pinyin (with or
+without tones; ü is typed as v) and meaning. A character's page shows:
+
+- its pinyin, other readings, meaning, stroke count and traditional form, as recorded (or
+  "No traditional form recorded");
+- the Provisional badge unless the record is verified;
+- tone shapes;
+- stroke order, read from a downloaded package;
+- its words in the downloaded lessons;
+- the lessons it comes from, marked when online if one is out of date or withdrawn.
+
+It also says what needs a connection.
+
+- **Storage.** One entry per account and character, holding the record's facts and, per
+  downloaded lesson that needs it, that lesson's words. Stroke data stays in the packages and
+  isn't copied.
+- **Downloads and removals.** A download adds the lesson to each of its characters and drops it
+  from characters it no longer has. A removal drops the lesson, and an entry goes only when no
+  downloaded lesson needs it. Both run in the same IndexedDB transaction as the package change.
+- **Older packages.** Packages downloaded before D-109 have no characters. The library page
+  says so, and the lesson page offers "Update offline copy".
+- **Sizes (dev database, 16 HSK 1 lessons, 2026-12-07).** A lesson package is 115–131 KB. Of
+  that, about 105 KB is the level's candidate set for on-device grading, the same in every
+  lesson of a level. Stroke data is 4–17 KB and the library part is 0.4–1 KB per lesson.
+  Downloading all 16 stores about 2 MB, of which about 1.7 MB is repeated candidate sets.
+  Sharing them per level is the next size improvement; the library adds about 12 KB in all.
 
 ## Runs in progress (D-108)
 

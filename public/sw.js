@@ -1,16 +1,16 @@
 /* HanziQuest service worker.
  *
- * - Precaches the static offline pages (/offline, /offline/practice, /offline/review) and the
- *   scripts they load.
+ * - Precaches the static offline pages (/offline, /offline/practice, /offline/review,
+ *   /offline/characters) and the scripts they load.
  * - Hashed build assets (/_next/static) are cache-first; they never change once built.
  * - Page navigations go to the network. Signed-in pages are NOT cached (shared devices); when the
  *   network is unavailable the learner gets the offline page instead.
  * - API requests are never cached. Offline practice is queued in IndexedDB by the app.
  */
-const VERSION = "hq-sw-2";
+const VERSION = "hq-sw-3";
 const SHELL_CACHE = `${VERSION}-shell`;
 const ASSET_CACHE = `${VERSION}-assets`;
-const OFFLINE_PAGES = ["/offline", "/offline/practice", "/offline/review"];
+const OFFLINE_PAGES = ["/offline", "/offline/practice", "/offline/review", "/offline/characters"];
 const STATIC_FILES = ["/manifest.webmanifest", "/icon.svg", "/icons/icon-192.png"];
 
 async function precache() {
