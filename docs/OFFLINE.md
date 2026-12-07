@@ -22,20 +22,21 @@ The offline page shows this list, so it never claims more than this.
 
 ## Pieces
 
-| Piece                  | Where                                                | Role                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ---------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Service worker         | `public/sw.js`                                       | Precaches `/offline`, `/offline/practice` and the build assets they reference. Hashed assets are cache-first. Navigations are network-first, falling back to `/offline`. Never caches `/api/*` or signed-in HTML.                                                                                                                                                                                                         |
-| Local database (Dexie) | `src/features/offline/client/db.ts`                  | IndexedDB `hanziquest` (version 5): `packages` (downloaded lessons), `reviewPacks` (one review round per account), `runs` (the place in a run in progress, offline or an online lesson), `library` (one entry per account and character of downloaded lessons), `drafts` (unfinished writing, D-110), `outbox` (attempts being sent and queued events), `meta` (device id, active account, last sync and why it stopped). |
-| Version check          | `POST /api/lessons/versions`                         | When online, the offline page asks which downloads changed or were withdrawn (visible lessons only; others are null).                                                                                                                                                                                                                                                                                                     |
-| Lesson download        | `POST /api/lessons/:id/download`                     | Returns the practice payload and the lesson's characters (library, D-109) for an unlocked lesson and records the device's content version.                                                                                                                                                                                                                                                                                |
-| Outbox and sync client | `src/features/offline/client/sync.ts`                | Uploads queued events in order, in batches (25, shrinking on 413). Runs on app start, on reconnect, and every 60 s while anything is waiting.                                                                                                                                                                                                                                                                             |
-| Sync API               | `POST /api/sync`, `features/offline/sync-service.ts` | Applies events idempotently (event id = attempt `clientEventId`), with the same validation and server-side evaluation as online submissions.                                                                                                                                                                                                                                                                              |
-| Account isolation      | `src/features/offline/client/account.ts`             | See below.                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Piece                  | Where                                                | Role                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ---------------------- | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Service worker         | `public/sw.js`                                       | Precaches `/offline`, `/offline/practice` and the build assets they reference. Hashed assets are cache-first. Navigations are network-first, falling back to `/offline`. Never caches `/api/*` or signed-in HTML.                                                                                                                                                                                                                                                                                  |
+| Local database (Dexie) | `src/features/offline/client/db.ts`                  | IndexedDB `hanziquest` (version 6): `packages` (downloaded lessons), `reviewPacks` (one review round per account), `candidateSets` (handwriting candidate sets shared by downloads, D-113), `runs` (the place in a run in progress, offline or an online lesson), `library` (one entry per account and character of downloaded lessons), `drafts` (unfinished writing, D-110), `outbox` (attempts being sent and queued events), `meta` (device id, active account, last sync and why it stopped). |
+| Version check          | `POST /api/lessons/versions`                         | When online, the offline page asks which downloads changed or were withdrawn (visible lessons only; others are null).                                                                                                                                                                                                                                                                                                                                                                              |
+| Lesson download        | `POST /api/lessons/:id/download`                     | Returns the practice payload and the lesson's characters (library, D-109) for an unlocked lesson and records the device's content version. The device names the candidate sets it holds; the level's set is sent only if it isn't one of them (D-113).                                                                                                                                                                                                                                             |
+| Outbox and sync client | `src/features/offline/client/sync.ts`                | Uploads queued events in order, in batches (25, shrinking on 413). Runs on app start, on reconnect, and every 60 s while anything is waiting.                                                                                                                                                                                                                                                                                                                                                      |
+| Sync API               | `POST /api/sync`, `features/offline/sync-service.ts` | Applies events idempotently (event id = attempt `clientEventId`), with the same validation and server-side evaluation as online submissions.                                                                                                                                                                                                                                                                                                                                                       |
+| Account isolation      | `src/features/offline/client/account.ts`             | See below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
 ## Flow
 
-1. Online: the learner taps **Download for offline** on a lesson page. The package (exercises,
-   stroke data and the candidate set for local grading) is stored with the learner's user id.
+1. Online: the learner taps **Download for offline** on a lesson page. The package (exercises
+   and stroke data) is stored with the learner's user id; it names the level's candidate set
+   for local grading, which is stored once per account and shared (D-113).
 2. Offline: any navigation shows `/offline`, which lists the active account's downloads. In
    `/offline/practice?lesson=…`, answers are graded on the device straight away and each
    attempt goes into the outbox.
@@ -107,8 +108,65 @@ It also says what needs a connection.
 - **Sizes (dev database, 16 HSK 1 lessons, 2026-12-07).** A lesson package is 115–131 KB. Of
   that, about 105 KB is the level's candidate set for on-device grading, the same in every
   lesson of a level. Stroke data is 4–17 KB and the library part is 0.4–1 KB per lesson.
-  Downloading all 16 stores about 2 MB, of which about 1.7 MB is repeated candidate sets.
-  Sharing them per level is the next size improvement; the library adds about 12 KB in all.
+  Downloading all 16 stored about 2 MB, of which about 1.7 MB was repeated candidate sets.
+  Since D-113 they are stored once per level (see "Shared candidate sets" below); the library
+  adds about 12 KB in all.
+
+## Shared candidate sets (D-113)
+
+Every practice payload has a **candidate set**: the stroke medians of every character the level
+teaches, used to check which character was written. Every lesson of a level has the same one,
+and it was most of each download. It is now stored once per account and set, and packages name
+it by id.
+
+- **Ids are content addresses** (`features/offline/candidate-sets.ts`): a 106-bit hash of the
+  set sorted by character, plus its size. The server and the device compute the same id, so the
+  lessons of a level and a review round of that level share one set. A changed set (a character
+  added to the level) has a new id.
+- **Downloads** send the ids the device holds (`candidateSets`, at most 50). The server replaces
+  the payload's `candidates` with `candidateSet: <id>` and sends the set beside it only when the
+  device doesn't hold it. A request without the field (an older page still open) gets the old
+  format, and the device also accepts inline candidates from an older server.
+- **Storage** (`candidateSets`, Dexie version 6, `client/candidate-sets.ts`): a download stores
+  its set (or checks the one it names is still here) and its package in **one transaction**.
+  Every download, update and removal then removes the account's sets no download names, in the
+  same transaction. A package never names a missing set, and an unused set is never kept. If
+  another tab removed the held set between the request and the store, the download asks again
+  without it.
+- **Integrity:** a set whose content doesn't match its id, or that differs from the one the
+  payload names, is refused. If a set is ever missing anyway, practice still runs but compares
+  only with the expected characters; the server grades every attempt again on sync.
+- **Migration** (`compactDownloads`, run when the account is adopted on any page with the sync
+  manager): packages and a review round stored with inline candidates are moved into sets, one
+  download per transaction. Each transaction re-reads the download and leaves it alone if it was
+  replaced or removed meanwhile. An interrupted migration (reload, browser restart, a second
+  tab) continues on the next visit, and running it again changes nothing. Queued results, runs
+  and unfinished writing are in other tables and aren't touched. Until it runs, inline packages
+  keep working.
+- **Kept per package:** exercises and stroke data. Stroke data repeats only for characters that
+  appear in more than one lesson (12 KB of 196 KB for all of HSK 1), and the library and the
+  stroke-order player read it from packages (D-109).
+- Sets belong to the account, like the other downloads: deleted on sign-out and on account
+  switch.
+
+### Measured (2026-12-07, all 16 HSK 1 lessons, local build, Chromium)
+
+| What                                           | Before (inline) | After (D-113)       | Change   |
+| ---------------------------------------------- | --------------- | ------------------- | -------- |
+| Download responses, all 16 lessons             | 1,997,364 B     | 385,414 B           | −81%     |
+| First lesson download (sends the set)          | 119,970 B       | 120,085 B           | +0.1%    |
+| Each further lesson of the level               | 115–132 KB      | 8–24 KB             |          |
+| Stored packages                                | 1,971,874 B     | 252,338 B           |          |
+| Stored candidate sets                          | none            | 107,718 B (one set) |          |
+| Packages + sets                                | 1,971,874 B     | 360,056 B           | −82%     |
+| Browser storage estimate (whole origin)        | 7.71 MB         | 7.04 MB             | −0.67 MB |
+| Downloading all 16 lessons (incl. navigation)  |                 | 7.5 s               |          |
+| Migrating 16 inline packages (incl. page load) |                 | ≈2.0 s              |          |
+
+Byte counts are JSON text (UTF-8). "Before" responses were computed from the same database with
+the old response shape (`.local/scripts/offline-size.ts`); "after" responses and all stored sizes
+were measured in the browser. The storage estimate includes the service worker caches and
+isn't compacted at once, so it moves less than the data does.
 
 ## Unfinished writing and attempts in flight (D-110)
 

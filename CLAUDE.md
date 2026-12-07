@@ -158,6 +158,11 @@ npm run content:validate
 - Offline runs (D-108): Dexie version 3 `runs` keeps the place of a downloaded lesson or round
   (`features/offline/resume.ts`, `client/runs.ts`). It's device feedback only; the lesson
   completion must keep naming the attempt ids from before a reload (`mergeAttemptIds`).
+- Shared candidate sets (D-113): Dexie version 6 `candidateSets`, rules in
+  `features/offline/candidate-sets.ts`. Packages name their set by content address. Store,
+  update and remove downloads only through `client/sync.ts` (`keepSet` + `pruneSets` in the
+  download's transaction); outside account clearing, never delete `packages` directly. Read
+  payloads with `loadPayload`.
 - Curriculum validation (D-111): `validateCurriculumText` (strict objects, duplicate keys,
   pinyin form, levels, traditional forms). The importer re-validates and throws
   `ContentValidationError` before writing. Validation never repairs content: report it and

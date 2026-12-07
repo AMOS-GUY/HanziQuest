@@ -9,7 +9,14 @@ import {
   type OutboxEvent,
   type ReviewPack,
 } from "./db";
-import type { PracticePayload } from "@/features/exercises/dto";
+import type { CandidateSetBody, StoredPayload } from "../candidate-sets";
+import {
+  heldSets,
+  keepSet,
+  MissingCandidateSetError,
+  prepareDownload,
+  pruneSets,
+} from "./candidate-sets";
 import { flushStopReason, type FlushStop } from "../resume";
 import { applyLessonDownload, applyLessonRemoval, type OfflineCharacter } from "../library";
 import { isAbandonedSend } from "../drafts";
@@ -206,74 +213,118 @@ async function flushOnce(userId: string): Promise<FlushResult> {
   }
 }
 
-/** Downloads a lesson package for offline practice. */
+interface LessonDownloadBody {
+  lessonId: string;
+  title: string;
+  contentVersion: number;
+  payload: StoredPayload;
+  /** The shared candidate set, sent when this device doesn't hold it (D-113). */
+  candidateSet?: CandidateSetBody;
+  /** The offline character library's part (D-109). */
+  characters?: OfflineCharacter[];
+}
+
+/**
+ * Downloads a lesson package for offline practice. The request names the candidate sets this
+ * account already holds, so the level's set is sent once, not with every lesson (D-113).
+ */
 export async function downloadLesson(userId: string, lessonId: string): Promise<LessonPackage> {
   const db = getDb();
   if (!db) throw new Error("Offline storage isn't available in this browser.");
   const deviceId = await getDeviceId();
-  const response = await fetch(`/api/lessons/${encodeURIComponent(lessonId)}/download`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    credentials: "same-origin",
-    body: JSON.stringify({ deviceId }),
-  });
-  if (!response.ok) throw new Error("Couldn't download this lesson. Try again.");
-  const { characters, ...body } = (await response.json()) as {
-    lessonId: string;
-    title: string;
-    contentVersion: number;
-    payload: PracticePayload;
-    /** The offline character library's part (D-109). */
-    characters?: OfflineCharacter[];
+  const fetchLesson = async (candidateSets: string[]) => {
+    const response = await fetch(`/api/lessons/${encodeURIComponent(lessonId)}/download`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ deviceId, candidateSets }),
+    });
+    if (!response.ok) throw new Error("Couldn't download this lesson. Try again.");
+    return (await response.json()) as LessonDownloadBody;
   };
+  const body = await fetchLesson(await heldSets(userId));
+  try {
+    return await storeLesson(userId, lessonId, body);
+  } catch (e) {
+    // Another tab removed the set this download relied on: ask again, sending nothing as held.
+    if (!(e instanceof MissingCandidateSetError)) throw e;
+    return storeLesson(userId, lessonId, await fetchLesson([]));
+  }
+}
+
+async function storeLesson(userId: string, lessonId: string, body: LessonDownloadBody) {
+  const db = getDb()!;
+  const { characters, candidateSet, payload, ...rest } = body;
+  const { stored, set } = prepareDownload(payload, candidateSet);
   const now = new Date().toISOString();
   const pkg: LessonPackage = {
-    ...body,
+    ...rest,
+    payload: stored,
     userId,
     downloadedAt: now,
     hasLibrary: Array.isArray(characters),
   };
-  const previous = await db.packages.get(lessonId);
-  await db.transaction("rw", [db.packages, db.runs, db.library], async () => {
-    await db.packages.put(pkg);
-    // The library keeps one entry per character; this lesson joins (or leaves) each entry.
-    if (characters) {
-      const existing = await db.library.where("userId").equals(userId).toArray();
-      const change = applyLessonDownload(existing, userId, lessonId, characters, now);
-      await db.library.bulkPut(change.put);
-      await db.library.bulkDelete(change.remove);
-    }
-    // A run saved for other content can't continue on the new exercises.
-    if (previous && previous.contentVersion !== pkg.contentVersion)
-      await db.runs
-        .where("userId")
-        .equals(userId)
-        .filter((r) => r.refId === lessonId)
-        .delete();
-  });
+  await db.transaction(
+    "rw",
+    [db.packages, db.runs, db.library, db.candidateSets, db.reviewPacks],
+    async () => {
+      const previous = await db.packages.get(lessonId);
+      await keepSet(db, userId, stored, set, now);
+      await db.packages.put(pkg);
+      // The library keeps one entry per character; this lesson joins (or leaves) each entry.
+      if (characters) {
+        const existing = await db.library.where("userId").equals(userId).toArray();
+        const change = applyLessonDownload(existing, userId, lessonId, characters, now);
+        await db.library.bulkPut(change.put);
+        await db.library.bulkDelete(change.remove);
+      }
+      // A run saved for other content can't continue on the new exercises.
+      if (previous && previous.contentVersion !== pkg.contentVersion)
+        await db.runs
+          .where("userId")
+          .equals(userId)
+          .filter((r) => r.refId === lessonId)
+          .delete();
+      // An update may name another set: the old one goes once nothing names it.
+      await pruneSets(db, userId);
+    },
+  );
   return pkg;
 }
 
 /**
  * Removes a downloaded lesson and its saved place. Queued results are kept and still sync.
- * Library characters another downloaded lesson still needs stay (D-109).
+ * Library characters and candidate sets another download still needs stay (D-109, D-113).
  */
 export async function removeLesson(lessonId: string) {
   const db = getDb();
   if (!db) return;
-  await db.transaction("rw", [db.packages, db.runs, db.library, db.drafts], async () => {
-    const pkg = await db.packages.get(lessonId);
-    await db.packages.delete(lessonId);
-    await db.runs.filter((r) => r.kind === "lesson" && r.refId === lessonId).delete();
-    // The unfinished drawing of the offline run goes with it (D-110).
-    await db.drafts.filter((d) => d.context === `offline-lesson:${lessonId}`).delete();
-    if (pkg) {
-      const existing = await db.library.where("userId").equals(pkg.userId).toArray();
-      const change = applyLessonRemoval(existing, lessonId);
-      await db.library.bulkPut(change.put);
-      await db.library.bulkDelete(change.remove);
-    }
-  });
+  await db.transaction(
+    "rw",
+    [db.packages, db.runs, db.library, db.drafts, db.candidateSets, db.reviewPacks],
+    async () => {
+      const pkg = await db.packages.get(lessonId);
+      await db.packages.delete(lessonId);
+      await db.runs.filter((r) => r.kind === "lesson" && r.refId === lessonId).delete();
+      // The unfinished drawing of the offline run goes with it (D-110).
+      await db.drafts.filter((d) => d.context === `offline-lesson:${lessonId}`).delete();
+      if (pkg) {
+        const existing = await db.library.where("userId").equals(pkg.userId).toArray();
+        const change = applyLessonRemoval(existing, lessonId);
+        await db.library.bulkPut(change.put);
+        await db.library.bulkDelete(change.remove);
+        await pruneSets(db, pkg.userId);
+      }
+    },
+  );
+}
+
+/** Removes every downloaded lesson of the account, the same way as removing them one by one. */
+export async function removeAllLessons(userId: string) {
+  const db = getDb();
+  if (!db) return;
+  const ids = await db.packages.where("userId").equals(userId).primaryKeys();
+  for (const id of ids) await removeLesson(id);
 }
 
 /**
@@ -303,50 +354,77 @@ export async function lessonVersions(
 
 /**
  * Downloads one review round for offline practice (D-104), replacing any earlier one. Stored only
- * once the whole response has arrived, so an interrupted download leaves nothing half-saved.
+ * once the whole response has arrived, so an interrupted download leaves nothing half-saved. Its
+ * candidate set is shared with downloaded lessons that use the same one (D-113).
  */
 export async function downloadReviewPack(userId: string): Promise<ReviewPack> {
   const db = getDb();
   if (!db) throw new Error("Offline storage isn't available in this browser.");
-  const response = await fetch("/api/reviews/download", {
-    method: "POST",
-    credentials: "same-origin",
-  });
-  if (response.status === 409) throw new Error("Nothing is due for review right now.");
-  if (!response.ok) throw new Error("Couldn't download your review. Try again.");
-  const body = (await response.json()) as {
-    sessionId: string;
-    startedAt: string;
-    payload: PracticePayload;
+  const fetchRound = async (candidateSets: string[]) => {
+    const response = await fetch("/api/reviews/download", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ candidateSets }),
+    });
+    if (response.status === 409) throw new Error("Nothing is due for review right now.");
+    if (!response.ok) throw new Error("Couldn't download your review. Try again.");
+    return (await response.json()) as {
+      sessionId: string;
+      startedAt: string;
+      payload: StoredPayload;
+      candidateSet?: CandidateSetBody;
+    };
   };
-  const pack: ReviewPack = {
-    userId,
-    sessionId: body.sessionId,
-    startedAt: body.startedAt,
-    downloadedAt: new Date().toISOString(),
-    payload: body.payload,
+  const store = async (body: Awaited<ReturnType<typeof fetchRound>>) => {
+    const { stored, set } = prepareDownload(body.payload, body.candidateSet);
+    const now = new Date().toISOString();
+    const pack: ReviewPack = {
+      userId,
+      sessionId: body.sessionId,
+      startedAt: body.startedAt,
+      downloadedAt: now,
+      payload: stored,
+    };
+    await db.transaction("rw", [db.reviewPacks, db.packages, db.candidateSets], async () => {
+      await keepSet(db, userId, stored, set, now);
+      await db.reviewPacks.put(pack);
+      await pruneSets(db, userId);
+    });
+    return pack;
   };
-  await db.reviewPacks.put(pack);
-  return pack;
+  const body = await fetchRound(await heldSets(userId));
+  try {
+    return await store(body);
+  } catch (e) {
+    if (!(e instanceof MissingCandidateSetError)) throw e;
+    // A retry starts another review session on the server; the first one just ends unused.
+    return store(await fetchRound([]));
+  }
 }
 
 /** Removes the review round and its saved place. Queued results are kept and still sync. */
 export async function removeReviewPack(userId: string) {
   const db = getDb();
   if (!db) return;
-  await db.transaction("rw", db.reviewPacks, db.runs, db.drafts, async () => {
-    await db.reviewPacks.delete(userId);
-    await db.runs
-      .where("userId")
-      .equals(userId)
-      .filter((r) => r.kind === "review")
-      .delete();
-    await db.drafts
-      .where("userId")
-      .equals(userId)
-      .filter((d) => d.context.startsWith("review:"))
-      .delete();
-  });
+  await db.transaction(
+    "rw",
+    [db.reviewPacks, db.runs, db.drafts, db.packages, db.candidateSets],
+    async () => {
+      await db.reviewPacks.delete(userId);
+      await db.runs
+        .where("userId")
+        .equals(userId)
+        .filter((r) => r.kind === "review")
+        .delete();
+      await db.drafts
+        .where("userId")
+        .equals(userId)
+        .filter((d) => d.context.startsWith("review:"))
+        .delete();
+      await pruneSets(db, userId);
+    },
+  );
 }
 
 /** Removes a queued event the server refused (it will never be accepted). */

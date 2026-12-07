@@ -5,6 +5,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { CircleCheck, CloudOff, RefreshCcw } from "lucide-react";
 import { getDb, getMeta } from "@/features/offline/client/db";
 import { adoptAccount } from "@/features/offline/client/account";
+import { compactDownloads } from "@/features/offline/client/candidate-sets";
 import { flushOutbox, recoverAbandoned } from "@/features/offline/client/sync";
 import { SENDING_STALE_MS } from "@/features/offline/drafts";
 
@@ -74,7 +75,10 @@ export function SyncManager({ userId }: { userId: string }) {
   }, [synced]);
 
   useEffect(() => {
-    void adoptAccount(userId);
+    // Downloads stored before D-113 move their candidates into shared sets once adopted.
+    void adoptAccount(userId)
+      .then(() => compactDownloads(userId))
+      .catch(() => undefined);
   }, [userId]);
 
   useEffect(() => {

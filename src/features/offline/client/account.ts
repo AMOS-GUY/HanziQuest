@@ -3,8 +3,8 @@
 /**
  * Account isolation for data stored in this browser (IndexedDB).
  *
- * - Downloaded lessons, review rounds, saved runs, unfinished drawings (D-110) and the offline
- *   character library belong to the account that made them. When a different account becomes
+ * - Downloaded lessons, review rounds, saved runs, unfinished drawings (D-110), shared candidate
+ *   sets (D-113) and the offline character library belong to the account that made them. When a different account becomes
  *   active, or the owner signs out, they are deleted.
  * - Queued practice results stay with their owner. They are never shown to, or uploaded by,
  *   another account. They sync the next time the owner is signed in on this device, unless the
@@ -28,6 +28,7 @@ export async function adoptAccount(userId: string) {
   await db.runs.where("userId").notEqual(userId).delete();
   await db.library.where("userId").notEqual(userId).delete();
   await db.drafts.where("userId").notEqual(userId).delete();
+  await db.candidateSets.where("userId").notEqual(userId).delete();
 }
 
 export async function getActiveAccount() {
@@ -68,6 +69,7 @@ export async function prepareSignOut(
   await db.runs.where("userId").equals(userId).delete();
   await db.library.where("userId").equals(userId).delete();
   await db.drafts.where("userId").equals(userId).delete();
+  await db.candidateSets.where("userId").equals(userId).delete();
   // Sync status for this account (last sync time, why the last upload stopped).
   await db.meta.bulkDelete([`lastSynced:${userId}`, `syncStop:${userId}`]);
   // Rejected events have been seen by the server already; they hold no value after sign-out.

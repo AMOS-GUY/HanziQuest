@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { PracticeRunner } from "@/components/lessons/practice-runner";
 import { getDb, type ReviewPack } from "@/features/offline/client/db";
 import { getActiveAccount } from "@/features/offline/client/account";
+import { loadPayload } from "@/features/offline/client/candidate-sets";
+import type { PracticePayload } from "@/features/exercises/dto";
 import { removeReviewPack } from "@/features/offline/client/sync";
 import { SyncManager } from "./sync-manager";
 import { useOfflineRun } from "./use-offline-run";
@@ -22,10 +24,15 @@ export function OfflineReview() {
   const stored = useLiveQuery(async () => {
     const owner = await getActiveAccount();
     if (!owner) return null;
-    return (await getDb()?.reviewPacks.get(owner)) ?? null;
+    const found = await getDb()?.reviewPacks.get(owner);
+    if (!found) return null;
+    // The candidates come from the shared set the round names (D-113).
+    return { ...found, payload: (await loadPayload(owner, found.payload)).payload };
   }, []);
   // Held once loaded: finishing removes the stored round, and the summary must stay on screen.
-  const [pack, setPack] = useState<ReviewPack | null>();
+  const [pack, setPack] = useState<
+    (Omit<ReviewPack, "payload"> & { payload: PracticePayload }) | null
+  >();
   if (pack === undefined && stored !== undefined) setPack(stored);
   const { resume, onProgress, finish } = useOfflineRun(
     pack

@@ -6,8 +6,13 @@ import { rateLimitWrite, requireApiUser } from "@/lib/api/learner";
 import { getLessonPractice } from "@/features/learning/lesson-data";
 import { getLessonState } from "@/features/progression/lesson-states";
 import { lessonLibrary, recordLessonDownload } from "@/features/offline/downloads";
+import { heldSetIds, MAX_HELD_SETS, shareCandidates } from "@/features/offline/candidate-sets";
 
-const bodySchema = z.object({ deviceId: z.uuid() });
+const bodySchema = z.object({
+  deviceId: z.uuid(),
+  // Candidate sets the device holds (D-113). Absent: an older client wanting them inline.
+  candidateSets: z.array(z.string().max(64)).max(MAX_HELD_SETS).optional(),
+});
 
 /**
  * POST /api/lessons/:id/download — returns an offline package for an unlocked lesson and
@@ -19,7 +24,8 @@ export const POST = handleApi(
     const limited = await rateLimitWrite(user.id);
     if (limited) return limited;
     const { id } = await context.params;
-    const { deviceId } = bodySchema.parse(await readJson(request, 4_000));
+    const body = bodySchema.parse(await readJson(request, 8_000));
+    const { deviceId } = body;
 
     const state = await getLessonState(prisma, user.id, id);
     if (!state) return apiError(404, "not_found", "Lesson not found.");
@@ -43,11 +49,14 @@ export const POST = handleApi(
       contentVersion: lesson.contentVersion,
     });
 
+    // The level's candidate set is sent once per device, not with every lesson (D-113).
+    const shared = shareCandidates(payload, heldSetIds(body.candidateSets));
     return NextResponse.json({
       lessonId: lesson.id,
       title: lesson.title,
       contentVersion: lesson.contentVersion,
-      payload,
+      payload: shared.payload,
+      candidateSet: shared.candidateSet,
       characters,
     });
   },

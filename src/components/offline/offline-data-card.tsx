@@ -3,6 +3,7 @@
 import { useLiveQuery } from "dexie-react-hooks";
 import { Button } from "@/components/ui/button";
 import { getDb } from "@/features/offline/client/db";
+import { removeAllLessons } from "@/features/offline/client/sync";
 
 /** What this device stores for the signed-in learner, with a way to remove downloads. */
 export function OfflineDataCard({ userId }: { userId: string }) {
@@ -47,7 +48,7 @@ export function OfflineDataCard({ userId }: { userId: string }) {
           size="sm"
           variant="secondary"
           className="self-start"
-          onClick={() => void getDb()?.packages.where("userId").equals(userId).delete()}
+          onClick={() => void removeAllLessons(userId)}
         >
           Remove downloaded lessons
         </Button>
