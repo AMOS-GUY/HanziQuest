@@ -1,5 +1,5 @@
 /** Offline runs and sync states (D-108): the pure rules behind resume and download status. */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   approximateBytes,
   downloadState,
@@ -9,6 +9,7 @@ import {
   MAX_RUN_ATTEMPTS,
   mergeAttemptIds,
   resumeIndex,
+  settleWithin,
 } from "@/features/offline/resume";
 
 const ids = ["a", "b", "c", "d"];
@@ -71,5 +72,39 @@ describe("downloads", () => {
     expect(formatBytes(500)).toBe("500 B");
     expect(formatBytes(2048)).toBe("2 KB");
     expect(formatBytes(3 * 1024 * 1024)).toBe("3.0 MB");
+  });
+});
+
+// A finished round shows its summary only after the device clean-up (CI failure on d992150:
+// leaving at once kept a used-up review round on /offline).
+describe("settleWithin", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("waits for the clean-up to finish", async () => {
+    let done = false;
+    const work = new Promise<void>((resolve) => setTimeout(resolve, 20)).then(() => {
+      done = true;
+    });
+    await settleWithin(work, 5_000);
+    expect(done).toBe(true);
+  });
+
+  it("goes on when there is no clean-up, or it fails", async () => {
+    await expect(settleWithin(undefined, 5_000)).resolves.toBeUndefined();
+    await expect(settleWithin(Promise.reject(new Error("quota")), 5_000)).resolves.toBeUndefined();
+  });
+
+  it("stops waiting for a clean-up that hangs", async () => {
+    vi.useFakeTimers();
+    let settled = false;
+    void settleWithin(new Promise(() => {}), 5_000).then(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(settled).toBe(true);
   });
 });

@@ -1,6 +1,5 @@
 "use client";
 
-import { useCallback } from "react";
 import type { PracticePayload } from "@/features/exercises/dto";
 import { useOfflineRun } from "@/components/offline/use-offline-run";
 import { PracticeRunner } from "./practice-runner";
@@ -29,7 +28,6 @@ export function LessonPractice({
     exerciseIds: payload.exercises.map((e) => e.id),
     contentVersion,
   });
-  const done = useCallback(() => void finish(), [finish]);
   if (resume === undefined) return null;
   return (
     <PracticeRunner
@@ -40,7 +38,7 @@ export function LessonPractice({
       resume={resume ?? undefined}
       onProgress={onProgress}
       persist={{ context: `lesson:${lessonId}`, contentVersion }}
-      onDone={done}
+      onDone={finish}
     />
   );
 }
