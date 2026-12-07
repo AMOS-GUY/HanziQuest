@@ -73,3 +73,30 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+/**
+ * How long a finished round waits for its device clean-up before showing the summary anyway.
+ * IndexedDB writes take milliseconds; a hung one mustn't keep the learner on a status line.
+ */
+export const DONE_CLEANUP_WAIT_MS = 5_000;
+
+/**
+ * Resolves once `work` settles (fulfilled or rejected) or after `ms`, whichever comes first.
+ * Never rejects: the caller only needs to know when it may go on.
+ */
+export function settleWithin(work: unknown, ms: number): Promise<void> {
+  if (!(work instanceof Promise)) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    work.then(
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+    );
+  });
+}

@@ -6,7 +6,7 @@
  *
  * Needs the production build (the service worker registers only there).
  */
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   completeOnboarding,
   register,
@@ -17,6 +17,34 @@ import {
 } from "./helpers";
 
 test.describe.configure({ timeout: 240_000 });
+
+/**
+ * Keeps a read-write transaction on `reviewPacks` alive until `window.releaseReviewPacks()`, so
+ * any other write to the stored round waits behind it.
+ */
+async function holdReviewPacks(page: Page) {
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open("hanziquest");
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          let held = true;
+          (window as unknown as { releaseReviewPacks(): void }).releaseReviewPacks = () => {
+            held = false;
+          };
+          const tx = open.result.transaction("reviewPacks", "readwrite");
+          const store = tx.objectStore("reviewPacks");
+          const spin = () => {
+            if (held) store.count().onsuccess = spin;
+          };
+          tx.oncomplete = () => open.result.close();
+          spin();
+          resolve();
+        };
+      }),
+  );
+}
 
 test("a review round downloaded online can be written offline and syncs later", async ({
   page,
@@ -60,9 +88,42 @@ test("a review round downloaded online can be written offline and syncs later", 
     await expect(page.getByText("Saved on this device. It will sync")).toBeVisible({
       timeout: 15_000,
     });
-    await page.getByRole("button", { name: i + 1 < round ? "Continue" : "Finish" }).click();
+    if (i + 1 < round) {
+      await page.getByRole("button", { name: "Continue" }).click();
+    } else {
+      // Hold the stored round open so its removal has to wait: the summary (and its way out)
+      // must not appear before the used-up round is gone (main CI failure on d992150).
+      await holdReviewPacks(page);
+      await page.getByRole("button", { name: "Finish" }).click();
+      await expect(page.getByRole("status").filter({ hasText: "Saving your round" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Review done!" })).toHaveCount(0);
+      await page.evaluate(() =>
+        (window as unknown as { releaseReviewPacks(): void }).releaseReviewPacks(),
+      );
+    }
   }
   await expect(page.getByRole("heading", { name: "Review done!" })).toBeVisible();
+  // The summary appears only once the used-up round is gone from the device, so leaving at once
+  // can't keep it (main CI failure on d992150).
+  expect(
+    await page.evaluate(
+      () =>
+        new Promise<number[]>((resolve, reject) => {
+          const open = indexedDB.open("hanziquest");
+          open.onerror = () => reject(open.error);
+          open.onsuccess = () => {
+            const tx = open.result.transaction(["reviewPacks", "runs"], "readonly");
+            const packs = tx.objectStore("reviewPacks").count();
+            const runs = tx.objectStore("runs").getAll();
+            tx.oncomplete = () => {
+              const review = (runs.result as { kind: string }[]).filter((r) => r.kind === "review");
+              open.result.close();
+              resolve([packs.result, review.length]);
+            };
+          };
+        }),
+    ),
+  ).toEqual([0, 0]);
 
   // Still offline: the round is used up, and its results wait on this device.
   await page.goto("/offline");

@@ -54,7 +54,7 @@ export function OfflinePractice() {
         resume={resume ?? undefined}
         onProgress={onProgress}
         persist={{ context: `offline-lesson:${pkg.lessonId}`, contentVersion: pkg.contentVersion }}
-        onDone={() => void finish()}
+        onDone={finish}
       />
     </>
   );

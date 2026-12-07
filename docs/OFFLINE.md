@@ -166,6 +166,9 @@ The offline page and the status pill tell apart:
 
 - Offline practice covers downloaded lessons and one downloaded review round per account. A
   round is fixed when downloaded; a new round needs a connection.
+- A finished run shows its summary only after the device has cleared it (D-112): a used-up
+  review round is removed before the learner can leave, so it can't be written twice. If the
+  clean-up hangs, the summary appears after 5 seconds anyway.
 - Storage: browsers may clear site data under storage pressure unless persistent storage is
   granted. The offline page shows usage and offers to ask for it; unsynced results are only as
   safe as the browser's storage until they sync.

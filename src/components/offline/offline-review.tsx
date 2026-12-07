@@ -38,9 +38,12 @@ export function OfflineReview() {
       : null,
   );
   const owner = pack?.userId;
-  const done = useCallback(() => {
-    if (owner) void finish().then(() => removeReviewPack(owner));
-  }, [owner, finish]);
+  // The runner shows the summary only once this settles, so the used-up round is gone before
+  // the learner can leave (otherwise it could be opened and written a second time).
+  const done = useCallback(
+    () => (owner ? finish().then(() => removeReviewPack(owner)) : undefined),
+    [owner, finish],
+  );
 
   if (pack === undefined) return null;
   if (!pack) {

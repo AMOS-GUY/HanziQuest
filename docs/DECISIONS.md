@@ -2,6 +2,26 @@
 
 Newest first. Each entry: decision, why, consequences.
 
+## 2026-12-07 — Finished rounds are cleared before their summary
+
+**D-112 · A finished practice run shows its summary only after the device clean-up has settled.**
+`PracticeRunner`'s `onDone` may return a promise; until it settles (at most
+`DONE_CLEANUP_WAIT_MS`, 5 s, `settleWithin` in `features/offline/resume.ts`) the runner shows
+"Saving your round on this device…" instead of the summary and its links. The offline review
+round returns `finish()` then `removeReviewPack()`; offline and online lessons return `finish()`.
+
+- **Why:** main CI failed on `d992150` (run 47709974878, `offline-review.spec.ts`, failed on the
+  first try and the retry). The summary appeared while the two clean-up writes were still
+  running. Leaving at once committed the first (the run was cleared) but never started the
+  second, so the used-up round stayed on `/offline` and could be written a second time. The
+  failure page snapshot showed exactly that: the round listed with "Review" (no run) and 4 results
+  queued. The same tree passed on the PR run: a timing race, not a content change. D-110 made it
+  more likely: it added `drafts` to the review round's clean-up transaction.
+- **Consequences:**
+  - The e2e test holds a read-write lock on `reviewPacks` while Finish is clicked, and checks
+    that the summary waits. It failed against a build without the fix.
+  - A clean-up that fails or hangs never blocks the learner for longer than 5 seconds.
+
 ## 2026-12-07 — Curriculum validation
 
 **D-111 · Content files are validated strictly, from their text, and the importer refuses

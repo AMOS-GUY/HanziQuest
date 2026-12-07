@@ -27,7 +27,7 @@ import { enqueue, queueSent, settleSent, writeAhead } from "@/features/offline/c
 import { getDb } from "@/features/offline/client/db";
 import { clearDraft, loadDraft, saveDraft } from "@/features/offline/client/drafts";
 import { hasInk } from "@/features/offline/drafts";
-import { mergeAttemptIds } from "@/features/offline/resume";
+import { DONE_CLEANUP_WAIT_MS, mergeAttemptIds, settleWithin } from "@/features/offline/resume";
 import { cn } from "@/lib/utilities/cn";
 import { PREVIEW_PRACTICE_NOTICE, saveStatusText, type SaveState } from "./save-status";
 
@@ -127,8 +127,12 @@ export function PracticeRunner({
   /** Owner of anything queued offline. */
   userId: string;
   exitHref: string;
-  /** Called once when the round is finished (`queued`: something waits to sync). */
-  onDone?: (result: { queued: boolean }) => void;
+  /**
+   * Called once when the round is finished (`queued`: something waits to sync). A returned
+   * promise is the device's clean-up (the finished run, a used-up review round): the summary and
+   * its links appear only after it settles, so leaving at once can't keep a finished round.
+   */
+  onDone?: (result: { queued: boolean }) => void | Promise<unknown>;
   /** Saved progress of an offline run to continue (D-108). */
   resume?: { results: Record<string, string>; attemptIds: string[]; index: number };
   /** Called after each answer with what to save for continuing later (D-108, D-110). */
@@ -264,10 +268,13 @@ export function PracticeRunner({
   }, [lessonId, sessionKind, presetSession, resumeSessionId]);
 
   const doneReported = useRef(false);
+  const [doneSettled, setDoneSettled] = useState(false);
   useEffect(() => {
     if (phase !== "done" || !completion || doneReported.current) return;
     doneReported.current = true;
-    onDone?.({ queued: completion.queued });
+    void settleWithin(onDone?.({ queued: completion.queued }), DONE_CLEANUP_WAIT_MS).then(() =>
+      setDoneSettled(true),
+    );
   }, [phase, completion, onDone]);
 
   const celebrate = useCallback((progress: ProgressDelta | null | undefined) => {
@@ -551,6 +558,13 @@ export function PracticeRunner({
     );
   }
 
+  if (phase === "done" && !doneSettled) {
+    return (
+      <p role="status" className="text-muted-foreground py-10 text-center font-semibold">
+        Saving your round on this device…
+      </p>
+    );
+  }
   if (phase === "done") {
     const values = Object.values(results);
     const count = (b: string) => values.filter((v) => v === b).length;
