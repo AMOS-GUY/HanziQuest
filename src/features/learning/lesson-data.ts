@@ -3,6 +3,7 @@ import { prisma } from "@/lib/database/prisma";
 import { evaluationConfigSchema } from "@/features/exercises/evaluation-config";
 import type { ExerciseDTO, PracticePayload } from "@/features/exercises/dto";
 import { loadLevelReferences, loadStrokeJson } from "@/features/handwriting/reference-store";
+import { mergeCandidates } from "@/features/offline/candidate-sets";
 import { isLearnerVisible, LEARNER_VISIBLE_LESSON } from "@/features/curriculum/visibility";
 import { getLessonStatesForLevel, type LessonState } from "@/features/progression/lesson-states";
 
@@ -254,6 +255,6 @@ export async function getReviewPractice(exerciseIds: string[]): Promise<Practice
     loadStrokeJson(prisma, chars),
     ...levelIds.map((id) => loadLevelReferences(prisma, id)),
   ]);
-  const candidates = [...new Map(levels.flat().map((c) => [c.hanzi, c])).values()];
+  const candidates = mergeCandidates(levels);
   return { exercises: dtos, strokeData, candidates };
 }

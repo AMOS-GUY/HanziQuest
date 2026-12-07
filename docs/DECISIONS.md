@@ -2,6 +2,41 @@
 
 Newest first. Each entry: decision, why, consequences.
 
+## 2026-12-07 — Shared offline candidate sets
+
+**D-113 · The device stores each handwriting candidate set once per account, by content
+address; downloads name it instead of carrying it.** The candidate set (stroke medians of every
+character a level teaches) is the same in every lesson of a level and was 86% of all HSK 1
+downloads (1,720,176 of 1,997,364 bytes, measured). `features/offline/candidate-sets.ts` gives a
+set an id from its content (106-bit hash of the set sorted by character, plus its size), the same
+on the server and the device. A download request names the ids the device holds; the server
+sends `candidateSet: <id>` in the payload and the set beside it only when it isn't held. Dexie
+version 6 `candidateSets` keeps one row per account and set. A download stores its set and
+package in one transaction, and every download, update and removal deletes the sets no download
+names in the same transaction. Packages and a review round stored before D-113 keep working with
+inline candidates and are moved into sets by `compactDownloads`, one download per transaction.
+
+- **Why:** the brief asked for the shared data to be stored once and removed only when no
+  download needs it, with a safe, retryable migration. A content address needs no counters (what
+  a set is used by is read from the packages), so a crash can't leave a wrong count, and an
+  updated level simply gets a new set.
+- **Kept per package:** exercises and stroke data. Stroke data repeats only 12 KB of 196 KB, and
+  D-109 has the library and the stroke-order player read it from packages; moving it would
+  change those for little gain.
+- **No Dexie upgrade step:** hashing needs no database work, and a long upgrade blocks opening
+  the database in every tab. Version 6 only adds the table; the migration runs afterwards and is
+  idempotent.
+- **Compatibility:** a request without `candidateSets` (a page still open from before the
+  deploy) gets the old response, and the device accepts inline candidates from an older server.
+  No server data or schema changes.
+- **Consequences:**
+  - All 16 HSK 1 downloads: 385,414 bytes instead of 1,997,364; stored packages and sets
+    360,056 bytes instead of 1,971,874 (docs/OFFLINE.md, measured in Chromium).
+  - The "Remove downloaded lessons" button in Settings now removes them one by one through
+    `removeLesson`, so the library and the sets are cleaned up too (it deleted only packages).
+  - The hash isn't a security boundary: a collision would only weaken the device's instant
+    feedback; the server grades every attempt again.
+
 ## 2026-12-07 — Finished rounds are cleared before their summary
 
 **D-112 · A finished practice run shows its summary only after the device clean-up has settled.**

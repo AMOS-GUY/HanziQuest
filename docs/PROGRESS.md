@@ -368,6 +368,17 @@ Target public beta: **2026-12-08**.
 - [x] Tests: unit (29), integration (5)
 - [ ] Missing traditional forms, radicals, examples and edition tags need a registered, licensed source and a reviewer (owner)
 
+### Shared offline candidate sets (2026-12-07, D-113)
+
+- [x] Measured first: the level's candidate set was 1,720,176 of 1,997,364 bytes for all 16 HSK 1 downloads
+- [x] Candidate sets stored once per account by content address (Dexie version 6 `candidateSets`); lessons and a review round of a level share one
+- [x] Downloads name the held sets; the server sends a set only when it isn't held. Older pages and older servers still work (inline candidates)
+- [x] Stored and removed in the same transaction as the downloads; an update drops the old set; sign-out and account switch clear sets
+- [x] Migration of existing downloads (`compactDownloads`): one download per transaction, safe to interrupt and repeat; queued results, runs and drafts untouched
+- [x] Measured after: downloads 385,414 B (−81%), stored packages + sets 360,056 B (−82%)
+- [x] Tests: unit (18), integration (4), e2e `offline-shared-sets.spec.ts` (sharing, removal, review round, offline practice and stroke order, sign-out, full and partial migration with a draft and queued results)
+- [ ] Stroke data stays per package (12 KB of repeats in HSK 1); sets aren't shared between accounts on one device
+
 ## Session log
 
 ### 2026-11-10 — Session 1 (M0 + M1)

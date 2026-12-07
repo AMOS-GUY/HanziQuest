@@ -28,14 +28,18 @@ export function OfflineHome() {
   }, []);
   const data = useLiveQuery(async () => {
     const db = getDb();
-    if (!db || !userId) return { packages: [], review: null, runs: [], characters: 0 };
-    const [packages, review, runs, characters] = await Promise.all([
+    if (!db || !userId)
+      return { packages: [], review: null, runs: [], characters: 0, sharedBytes: 0 };
+    const [packages, review, runs, characters, sets] = await Promise.all([
       db.packages.where("userId").equals(userId).toArray(),
       db.reviewPacks.get(userId),
       db.runs.where("userId").equals(userId).toArray(),
       db.library.where("userId").equals(userId).count(),
+      db.candidateSets.where("userId").equals(userId).toArray(),
     ]);
-    return { packages, review: review ?? null, runs, characters };
+    // Handwriting data the downloads share (D-113), stored once and counted once.
+    const sharedBytes = sets.reduce((total, s) => total + approximateBytes(s.characters), 0);
+    return { packages, review: review ?? null, runs, characters, sharedBytes };
   }, [userId]);
 
   // When online, ask which downloads are outdated or withdrawn. Offline, nothing is claimed.
@@ -191,6 +195,12 @@ export function OfflineHome() {
             })}
           </ul>
         )}
+        {userId && data && data.sharedBytes > 0 ? (
+          <p className="text-muted-foreground mt-2 text-sm">
+            Handwriting check data shared by your downloads: {formatBytes(data.sharedBytes)}, stored
+            once.
+          </p>
+        ) : null}
         {userId ? (
           <p className="text-muted-foreground mt-2 text-sm">
             Removing a download keeps any results that are waiting to sync.
