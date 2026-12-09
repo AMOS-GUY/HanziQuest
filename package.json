@@ -73,7 +73,7 @@
     "clsx": "2.1.1",
     "dexie": "4.4.7",
     "dexie-react-hooks": "4.4.0",
-    "framer-motion": "14.11.1",
+    "framer-motion": "15.0.1",
     "hanzi-writer": "3.7.3",
     "hanzi-writer-data": "2.0.1",
     "lucide-react": "1.71.0",
