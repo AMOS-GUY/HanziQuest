@@ -32,8 +32,8 @@ export function AdminClient({ recent, content }: { recent: any[], content: any[]
                             <CardTitle className="text-foreground">Last 7 Days Activity</CardTitle>
                             <CardDescription>Aggregate counts only. No individual learner data is shown here.</CardDescription>
                         </CardHeader>
-                        <CardContent className="h-[300px] w-full">
-                            <ResponsiveContainer width="100%" height="100%">
+                        <CardContent className="h-[300px] w-full min-h-[300px]">
+                            <ResponsiveContainer width="100%" height={300} >
                                 <LineChart data={chartData}>
                                     <CartesianGrid strokeDasharray="3 3" stroke="#e4dccb" />
                                     <XAxis dataKey="name" stroke="#4f6662" />
